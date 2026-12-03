@@ -1358,7 +1358,21 @@ class KeyboardViewController: UIInputViewController {
         // The Enter key, when on, keeps the right edge.
         if dismissMode == 1 || dismissMode == 2 {
             let hide = functionKey("⌨\u{FE0E}⌄", action: #selector(dismissButtonTapped))
-            hide.titleLabel?.font = .systemFont(ofSize: 20)
+            // v0.42i (Brian): the ⌨ text glyph still read MUY
+            // chico — you could not tell it was a keyboard (his
+            // second note on this button; v0.33i only raised the
+            // font to 20). The button size stays 42, as he
+            // asked; the ICON becomes Apple's own hide-keyboard
+            // SF Symbol, drawn big. Fallback: the text glyph,
+            // larger.
+            if let sym = UIImage(systemName: "keyboard.chevron.compact.down",
+                                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 25, weight: .medium)) {
+                hide.setTitle(nil, for: .normal)
+                hide.setImage(sym, for: .normal)
+                hide.tintColor = keyTitleColor
+            } else {
+                hide.titleLabel?.font = .systemFont(ofSize: 26)
+            }
             hide.widthAnchor.constraint(equalToConstant: 42).isActive = true
             row.addArrangedSubview(hide)
         }
@@ -1604,6 +1618,12 @@ class KeyboardViewController: UIInputViewController {
         // All-caps words are acronyms and intentions, not typos.
         if w == w.uppercased() { return nil }
         let fw = fold(w)
+        // v0.42i (Brian): a word missing only its tilde folds
+        // exactly like the real word, so the dictionary guard
+        // below would call it valid and never fix it. The tilde
+        // check runs FIRST (the never-correct list still wins:
+        // undoing a tilde swap blacklists the word for good).
+        if !noCorrect.contains(fw), let t = tildeFix(for: w, folded: fw) { return t }
         if foldedESSet.contains(fw) || foldedENSet.contains(fw) { return nil }
         if foldedSeeds.contains(fw) { return nil }
         if personal.contains(where: { fold($0) == fw }) { return nil }
@@ -1637,6 +1657,54 @@ class KeyboardViewController: UIInputViewController {
         guard best.score - runnerUp >= 6 else { return nil }
         var fixed = best.word
         // Keep his capitalisation.
+        if let first = w.first, first.isUppercase {
+            fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
+        }
+        return fixed
+    }
+
+    /// v0.42i (Brian): the missing-tilde fix. The corrector
+    /// judges folded forms, so "comun" looked valid — it folds
+    /// exactly like "común" — and never got its tilde. Rule:
+    /// if what he typed is NOT itself a dictionary word, but
+    /// exactly ONE dictionary word shares its folded form,
+    /// that word is this word with its tilde (or its ñ): swap
+    /// it in — comun -> común, tambien -> también, nino ->
+    /// niño. If his form is itself a word (esta, tenia) or two
+    /// words share the fold (esta / está), it is genuinely
+    /// ambiguous: hands off. My Words and the seed words win
+    /// over the swap, and after a swap the undo chip still
+    /// offers his original back, like with any fix.
+    /// The always-tilde patch list (Brian, v0.42i): typed
+    /// form -> the only correct form. Kept tiny on purpose:
+    /// every entry must be a form that is NEVER a real word
+    /// without its tilde (tenia and papa are real words, so
+    /// they can never enter this list).
+    private static let alwaysTilde: [String: String] = [
+        "tambien": "también",
+        "musica": "música",
+        "nino": "niño",
+    ]
+
+    private func tildeFix(for w: String, folded fw: String) -> String? {
+        if personal.contains(where: { fold($0) == fw }) { return nil }
+        let typed = w.lowercased()
+        if seedWords.contains(typed) { return nil }
+        // v0.42i patch (Brian): words whose tilde-less form
+        // already lives in the dictionary (fossilised there by
+        // the old subtitle lists) escape the rule below — but
+        // these are never real words without their tilde, so
+        // they always get it: tambien -> también.
+        if let forced = Self.alwaysTilde[typed] {
+            var fixed = forced
+            if let first = w.first, first.isUppercase {
+                fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
+            }
+            return fixed
+        }
+        guard let sibs = foldedSiblings[fw], sibs.count == 1,
+              let only = sibs.first, only != typed else { return nil }
+        var fixed = only
         if let first = w.first, first.isUppercase {
             fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
         }
@@ -2631,7 +2699,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.41i Reemplaza", "")
+        flashBar("MyKeys v0.42i Cien mil", "")
     }
 
     @objc private func popupToggleTapped() {
