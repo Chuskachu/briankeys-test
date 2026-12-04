@@ -385,6 +385,11 @@ class KeyboardViewController: UIInputViewController {
     // on offer as the first chip (in quotes, like iOS) until he
     // starts the next word; reverting blacklists the word forever.
     private var pendingUndo: (original: String, corrected: String)?
+    // v0.45i: a pair fix's original text can hold TWO words
+    // ("pode os"), whose single fold() would never match
+    // anything again — so a pair undo blacklists the folded
+    // forms of the original words themselves, listed here.
+    private var pendingUndoForms: [String]? = nil
     private let noCorrectKey = "bk_nocorrect_v1"
     private lazy var noCorrect: Set<String> = Set(wordStore.stringArray(forKey: noCorrectKey) ?? [])
     private var undoOffer: (original: String, corrected: String)? {
@@ -1581,19 +1586,48 @@ class KeyboardViewController: UIInputViewController {
     /// let the prudent corrector judge it, then learn the FINAL form —
     /// a corrected word reinforces its correction, and the raw typo is
     /// never learned.
-    private func completeWord() {
+    /// A word was just completed (space / punctuation / return): first
+    /// let the prudent corrector judge it, then learn the FINAL form —
+    /// a corrected word reinforces its correction, and the raw typo is
+    /// never learned.
+    /// v0.45i: on a SPACE completion the pair judge (pairFix) speaks
+    /// first — it sees the previous word, which autoFix never does.
+    /// If no pair rule fires, autoFix runs exactly as before.
+    private func completeWord(viaSpace: Bool = false) {
         let w = localWord
         guard w.count >= 2 else { return }
         var final = w
-        if prudentEnabled, let fixed = autoFix(for: w) {
-            replaceCurrentWord(with: fixed)
-            final = fixed
-            pendingUndo = (original: w, corrected: fixed)
-            // (v0.2: the corrector's old double-tick haptic is gone —
-            // haptics are space-only now. The corrector is parked anyway.)
+        var pairOutcome: PairFix? = nil
+        if prudentEnabled {
+            if viaSpace, let pair = pairFix(for: w) {
+                pairOutcome = pair
+                final = pair.finalText
+                pendingUndo = (original: pair.originalText, corrected: pair.finalText)
+                pendingUndoForms = pair.blacklist
+            } else if let fixed = autoFix(for: w) {
+                replaceCurrentWord(with: fixed)
+                final = fixed
+                pendingUndo = (original: w, corrected: fixed)
+                pendingUndoForms = nil
+                // (v0.2: the corrector's old double-tick haptic is gone —
+                // haptics are space-only now. The corrector is parked anyway.)
+            }
         }
         learn(final)
-        noteCompleted(final)   // v0.6: feed the bigram counts
+        if let pair = pairOutcome {
+            if let feed = pair.feedWords {
+                // A split: both halves really follow each other
+                // (and the first follows the word before them).
+                for f in feed { noteCompleted(f) }
+            } else {
+                // A join: two words became one — the pair count
+                // that would feed it (previous word -> joined)
+                // never happened, so only the chain moves on.
+                lastCompletedWord = final
+            }
+        } else {
+            noteCompleted(final)   // v0.6: feed the bigram counts
+        }
     }
 
     /// v0.33i (Brian's standard rebuild): the autocorrect judge,
@@ -1779,6 +1813,349 @@ class KeyboardViewController: UIInputViewController {
         for _ in localWord { textDocumentProxy.deleteBackward() }
         textDocumentProxy.insertText(fixed)
         localWord = fixed
+    }
+
+    // MARK: - v0.45i: pair fixes (Corrector Lab Phase 2)
+
+    /// v0.45i (Corrector Lab Phase 2 — pair_v3, operating point
+    /// C2a, measured in the lab before a line of this shipped):
+    /// the single-word corrector never sees two error shapes —
+    /// a space that slipped INSIDE a word ("pode os" for
+    /// podemos) and a space that never landed BETWEEN words
+    /// ("opor" for o por). When a word completes with a space,
+    /// pairFix judges the PAIR (previous word, this word)
+    /// before autoFix judges the word alone:
+    ///   JOIN        prev+word is one dictionary word and the
+    ///               frequency evidence is overwhelming
+    ///               (score >= 8.0): merge them.
+    ///   FUZZY JOIN  prev+word is one edit from a dictionary
+    ///               word and wins clearly (>= 6.0, by 1.5):
+    ///               merge into that word.
+    ///   SPLIT       the word alone is no dictionary word but
+    ///               splits into two frequent words (score
+    ///               >= -10.0, with a +1.5 prior when both
+    ///               halves are everyday words) AND beats the
+    ///               best one-edit explanation of the whole
+    ///               token by 1.5 — unless a join explains the
+    ///               same keystrokes (arbitration).
+    /// In the lab this operating point produced ZERO false
+    /// joins and ZERO false splits on 400 adversarial
+    /// negatives and fixed both of Brian's benchmark cases.
+    ///
+    /// Score mapping (lab -> here): the lab scores in
+    /// log-rank space over the same two word lists —
+    /// rank(f) = f's best position across both lists,
+    /// rankEff = rank + 1, or 100001 when f is in neither.
+    /// pairRank/pairRankEff reproduce that table exactly, so
+    /// the lab's thresholds (8.0 / -10.0 / 6.0 / 1.5) carry
+    /// over unchanged; they are NOT freqScore points. Edit
+    /// prices are editCostOne's — the Phase 1 prices (a
+    /// dropped letter 2.6, an extra one 7.2, a swap 5.6,
+    /// substitutions by key distance). The one mapping that
+    /// is a choice, not an identity: the lab's competition
+    /// prices a fix as -log rankEff(fix) - price, seeds and
+    /// My Words pinned at rank 50 — kept as-is here.
+
+    /// folded form -> its best (smallest) rank across both
+    /// word lists: the lab's RANK table.
+    private lazy var pairRank: [String: Int] = {
+        var map: [String: Int] = [:]
+        for (i, f) in foldedES.enumerated() where map[f] == nil { map[f] = i }
+        for (i, f) in foldedEN.enumerated() where map[f] == nil || i < map[f]! { map[f] = i }
+        return map
+    }()
+
+    private func pairRankEff(_ fw: String) -> Double {
+        if let r = pairRank[fw] { return Double(r + 1) }
+        return 100001.0
+    }
+
+    /// Principle #1 at the pair stage: his seed words and My
+    /// Words are untouchable on EITHER side of the pair.
+    private func pairGuarded(_ fw: String) -> Bool {
+        foldedSeeds.contains(fw) || personal.contains { fold($0) == fw }
+    }
+
+    /// The word before the just-completed one, read from the
+    /// document the same way currentWord() reads his word —
+    /// only when exactly one space separates the two.
+    private func previousWord(before w: String) -> String? {
+        let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
+        guard ctx.hasSuffix(w) else { return nil }
+        let head = ctx.dropLast(w.count)
+        guard head.hasSuffix(" ") else { return nil }
+        var prev = ""
+        for ch in head.dropLast().reversed() {
+            if ch.isLetter { prev.insert(ch, at: prev.startIndex) } else { break }
+        }
+        return prev.isEmpty ? nil : prev
+    }
+
+    /// Every folded form one edit away from fw, by the shape
+    /// of the edit from the typist's side (the lab's variant
+    /// generation, alphabet a-z): "omission" the candidate is
+    /// one letter LONGER (he dropped one), "insertion" one
+    /// SHORTER (he typed an extra), "substitution" one letter
+    /// different, "transposition" an adjacent pair swapped.
+    private func pairVariants(of fw: String, kind: String) -> [String] {
+        let chars = Array(fw)
+        let alphabet = Array("abcdefghijklmnopqrstuvwxyz")
+        var out: [String] = []
+        switch kind {
+        case "omission":
+            for i in 0...chars.count {
+                for ch in alphabet {
+                    out.append(String(chars[..<i]) + String(ch) + String(chars[i...]))
+                }
+            }
+        case "insertion":
+            for i in chars.indices {
+                out.append(String(chars[..<i]) + String(chars[(i + 1)...]))
+            }
+        case "substitution":
+            for i in chars.indices {
+                for ch in alphabet where ch != chars[i] {
+                    var v = chars
+                    v[i] = ch
+                    out.append(String(v))
+                }
+            }
+        default:   // transposition
+            for i in 0..<max(0, chars.count - 1) where chars[i] != chars[i + 1] {
+                var v = chars
+                v.swapAt(i, i + 1)
+                out.append(String(v))
+            }
+        }
+        return out
+    }
+
+    /// True when cf is fw with a whole dictionary word cut
+    /// off one end (opor -> por cuts "o"). Such a fix does
+    /// NOT compete against a split: deleting a word is the
+    /// strongest claim a corrector can make, and the split
+    /// explains the same letters with nothing deleted (the
+    /// letter-conserving competition, the lab's iteration 6
+    /// principle — it is what lets "opor" split while
+    /// "vigilano" stays whole for its one-edit fix).
+    private func pairIsWordDeletion(_ fw: String, _ cf: String) -> Bool {
+        guard cf.count < fw.count else { return false }
+        if fw.hasSuffix(cf) {
+            let cut = String(fw.dropLast(cf.count))
+            if foldedESSet.contains(cut) || foldedENSet.contains(cut) { return true }
+        }
+        if fw.hasPrefix(cf) {
+            let cut = String(fw.dropFirst(cf.count))
+            if foldedESSet.contains(cut) || foldedENSet.contains(cut) { return true }
+        }
+        return false
+    }
+
+    /// Every one-edit explanation of the token, best first,
+    /// in log-rank space: -log rankEff(fix) - edit price.
+    /// Word-deletion fixes sit this competition out (above);
+    /// seeds and My Words one edit away also explain, pinned
+    /// at rank 50 as the lab pins them. Mere completions
+    /// never explain — the same filter autoFix applies.
+    private func pairOneEditScores(_ fw: String) -> [(score: Double, surface: String)] {
+        var out: [(score: Double, surface: String)] = []
+        var seen = Set<String>()
+        for kind in ["omission", "insertion", "substitution", "transposition"] {
+            for cf in pairVariants(of: fw, kind: kind) {
+                guard cf != fw, !cf.hasPrefix(fw), !seen.contains(cf) else { continue }
+                seen.insert(cf)
+                if pairIsWordDeletion(fw, cf) { continue }
+                guard let surf = foldedSiblings[cf]?.first,
+                      let cost = editCostOne(fw, cf) else { continue }
+                out.append((score: -log(pairRankEff(cf)) - cost, surface: surf))
+            }
+        }
+        for surf in seedWords + Array(personal) {
+            let cf = fold(surf)
+            guard cf != fw, !cf.hasPrefix(fw),
+                  let cost = editCostOne(fw, cf) else { continue }
+            out.append((score: -log(51.0) - cost, surface: surf))
+        }
+        return out.sorted { $0.score > $1.score }
+    }
+
+    /// The split evidence for one token: its best split into
+    /// two dictionary words, and how clearly that split
+    /// beats the best one-edit explanation of the token.
+    private struct PairSplitInfo {
+        var score: Double
+        var first: String
+        var second: String
+        var runner: Double?
+        var gap: Double
+        var firstRank: Int?
+        var secondRank: Int?
+    }
+
+    private func pairSplitInfo(_ fw: String) -> PairSplitInfo? {
+        // A known word is never split, and his words neither.
+        guard !foldedESSet.contains(fw), !foldedENSet.contains(fw),
+              !pairGuarded(fw) else { return nil }
+        let chars = Array(fw)
+        guard chars.count >= 2 else { return nil }
+        var cands: [(score: Double, first: String, second: String, fa: String, fb: String)] = []
+        for i in 1..<chars.count {
+            let a = String(chars[..<i]), b = String(chars[i...])
+            guard let sa = foldedSiblings[a]?.first,
+                  let sb = foldedSiblings[b]?.first else { continue }
+            let s = -(log(pairRankEff(a)) + log(pairRankEff(b)))
+            cands.append((score: s, first: sa, second: sb, fa: a, fb: b))
+        }
+        guard !cands.isEmpty else { return nil }
+        let ranked = cands.sorted { $0.score > $1.score }
+        let best = ranked[0]
+        let fixes = pairOneEditScores(fw)
+        let gap = fixes.first.map { best.score - $0.score } ?? Double.infinity
+        return PairSplitInfo(score: best.score, first: best.first, second: best.second,
+                             runner: ranked.count > 1 ? ranked[1].score : nil,
+                             gap: gap,
+                             firstRank: pairRank[best.fa], secondRank: pairRank[best.fb])
+    }
+
+    /// The split verdict at the lab's operating point: the
+    /// score — with the function-word prior, +1.5 when both
+    /// halves are everyday words (rank <= 3000; it is what
+    /// separates "o por" from "vigila no") — clears -10.0,
+    /// no rival split crowds it, and it beats the best
+    /// competing one-edit fix by 1.5.
+    private func pairSplitFires(_ info: PairSplitInfo) -> Bool {
+        var bonus = 0.0
+        if let ra = info.firstRank, let rb = info.secondRank, ra <= 3000, rb <= 3000 {
+            bonus = 1.5
+        }
+        let s = info.score + bonus
+        guard s >= -10.0 else { return false }
+        if let r = info.runner, s - r < 0.0 { return false }
+        return info.gap + bonus >= 1.5
+    }
+
+    /// prev+word read as one word: its dictionary surface
+    /// and the log-rank evidence for the merge, or nil when
+    /// the concatenation is no dictionary word — or when
+    /// either side is his (Principle #1).
+    private func pairJoinCandidate(_ prev: String, _ w: String) -> (surface: String, score: Double)? {
+        let fp = fold(prev), ft = fold(w)
+        guard !pairGuarded(fp), !pairGuarded(ft) else { return nil }
+        let joined = fp + ft
+        guard let surf = foldedSiblings[joined]?.first else { return nil }
+        let score = log(pairRankEff(fp)) + log(pairRankEff(ft)) - log(pairRankEff(joined))
+        return (surface: surf, score: score)
+    }
+
+    /// One-edit neighbours of prev+word, best first, priced
+    /// like the exact join minus the edit's price. The pool
+    /// follows the Phase 1 rule: dropped-letter candidates
+    /// search the whole dictionary, every other edit shape
+    /// only the top 6000 (by rank, as the lab's index does).
+    private func pairFuzzyCandidates(_ prev: String, _ w: String) -> [(score: Double, surface: String)] {
+        let fp = fold(prev), ft = fold(w)
+        guard !pairGuarded(fp), !pairGuarded(ft) else { return [] }
+        let concat = fp + ft
+        let base = log(pairRankEff(fp)) + log(pairRankEff(ft))
+        var best: [String: (score: Double, surface: String)] = [:]
+        func consider(_ cf: String, topOnly: Bool) {
+            guard cf != concat, !cf.hasPrefix(concat) else { return }
+            if topOnly { guard let r = pairRank[cf], r < 6000 else { return } }
+            guard let surf = foldedSiblings[cf]?.first,
+                  let cost = editCostOne(concat, cf) else { return }
+            let s = base - log(pairRankEff(cf)) - cost
+            if best[cf] == nil || s > best[cf]!.score { best[cf] = (score: s, surface: surf) }
+        }
+        for cf in pairVariants(of: concat, kind: "omission") { consider(cf, topOnly: false) }
+        for kind in ["insertion", "substitution", "transposition"] {
+            for cf in pairVariants(of: concat, kind: kind) { consider(cf, topOnly: true) }
+        }
+        return best.values.sorted { $0.score > $1.score }
+    }
+
+    /// The fuzzy join's verdict: its winner clears 6.0 and
+    /// beats the runner-up candidate by 1.5 (a lone candidate
+    /// needs no margin — there is no rival reading).
+    private func pairFuzzyFires(_ fuzzy: [(score: Double, surface: String)]) -> Bool {
+        guard let f0 = fuzzy.first, f0.score >= 6.0 else { return false }
+        return fuzzy.count == 1 || f0.score - fuzzy[1].score >= 1.5
+    }
+
+    /// What a pair fix did, in the shape the completion path
+    /// and the undo chip need: the original text (restored
+    /// verbatim by an undo), the text that now stands, the
+    /// words to feed the bigram counts (a split only), and
+    /// the folded forms an undo blacklists forever.
+    private struct PairFix {
+        var originalText: String
+        var finalText: String
+        var feedWords: [String]?
+        var blacklist: [String]
+    }
+
+    /// Judge the pair (previous word, just-completed word)
+    /// and, when a pair rule fires, rewrite the document on
+    /// the spot. Returns the fix for the undo chip, or nil —
+    /// and then the single-word flow runs exactly as before.
+    private func pairFix(for w: String) -> PairFix? {
+        let fw = fold(w)
+        // Hard guards, before any pair logic: his
+        // never-correct list, all-caps words (acronyms and
+        // intentions, as in autoFix), and Principle #1.
+        guard !noCorrect.contains(fw), !pairGuarded(fw) else { return nil }
+        if w.count >= 2 && w == w.uppercased() { return nil }
+        let prev = previousWord(before: w)
+        if let p = prev, noCorrect.contains(fold(p)) { return nil }
+
+        let info = pairSplitInfo(fw)
+        var joinCand: (surface: String, score: Double)? = nil
+        var fuzzy: [(score: Double, surface: String)] = []
+        var suppressed = false
+        if let p = prev, !(p.count >= 2 && p == p.uppercased()) {
+            joinCand = pairJoinCandidate(p, w)
+            fuzzy = pairFuzzyCandidates(p, w)
+            // Arbitration (the lab's iteration 3 lesson): a
+            // split must beat EVERY reading of the same
+            // keystrokes — when the pair reads as one word,
+            // exactly or one edit away, the split is silent
+            // and the join stages decide.
+            if let jc = joinCand, jc.score >= 8.0 { suppressed = true }
+            else if pairFuzzyFires(fuzzy) { suppressed = true }
+        }
+        if !suppressed, let info = info, pairSplitFires(info) {
+            var first = info.first
+            if let f = w.first, f.isUppercase {
+                first = first.prefix(1).uppercased() + first.dropFirst()
+            }
+            let replacement = first + " " + info.second
+            for _ in w { textDocumentProxy.deleteBackward() }
+            textDocumentProxy.insertText(replacement)
+            localWord = replacement
+            return PairFix(originalText: w, finalText: replacement,
+                           feedWords: [first, info.second], blacklist: [fw])
+        }
+        if let p = prev, let jc = joinCand, jc.score >= 8.0 {
+            return applyPairJoin(prev: p, typed: w, joined: jc.surface)
+        }
+        if let p = prev, pairFuzzyFires(fuzzy), let f0 = fuzzy.first {
+            return applyPairJoin(prev: p, typed: w, joined: f0.surface)
+        }
+        return nil
+    }
+
+    /// Rewrite "prev word" as the single joined word and
+    /// shape the undo payload: his original two words back,
+    /// both folded forms blacklisted by an undo.
+    private func applyPairJoin(prev: String, typed w: String, joined: String) -> PairFix {
+        var out = joined
+        if let f = prev.first, f.isUppercase {
+            out = out.prefix(1).uppercased() + out.dropFirst()
+        }
+        for _ in 0..<(w.count + 1 + prev.count) { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(out)
+        localWord = out
+        return PairFix(originalText: prev + " " + w, finalText: out,
+                       feedWords: nil, blacklist: [fold(prev), fold(w)])
     }
 
     // MARK: - v0.9: space-bar trackpad (Brian)
@@ -2419,11 +2796,20 @@ class KeyboardViewController: UIInputViewController {
         // fix back out and the corrector never touches it again.
         if i == 0, let u = undoOffer {
             pendingUndo = nil
+            // v0.45i: a pair fix's undo bans the folded forms
+            // of both original words, not the fold of the
+            // two-word string (which could never match again).
+            let undoForms = pendingUndoForms
+            pendingUndoForms = nil
             for _ in 0..<(u.corrected.count + 1) { textDocumentProxy.deleteBackward() }
             textDocumentProxy.insertText(u.original)
             learn(u.original)
             noteCompleted(u.original)
-            noCorrect.insert(fold(u.original))
+            if let undoForms = undoForms {
+                for f in undoForms { noCorrect.insert(f) }
+            } else {
+                noCorrect.insert(fold(u.original))
+            }
             wordStore.set(Array(noCorrect), forKey: noCorrectKey)
             UserDefaults.standard.set(Array(noCorrect), forKey: noCorrectKey)
             textDocumentProxy.insertText(" ")
@@ -2792,7 +3178,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.44i Corrector", "")
+        flashBar("MyKeys v0.45i Pares", "")
     }
 
     @objc private func popupToggleTapped() {
@@ -3903,7 +4289,7 @@ class KeyboardViewController: UIInputViewController {
         }
         glideChips = nil; glideInserted = nil   // v0.23: a fresh space ends the glide offer
         pendingVariantKey = nil; pendingBaseChar = nil   // v0.4: word boundary
-        completeWord()   // the word before this space is complete
+        completeWord(viaSpace: true)   // the word before this space is complete
         localWord = ""
         let now = Date()
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
