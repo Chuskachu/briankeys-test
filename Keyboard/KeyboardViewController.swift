@@ -1684,7 +1684,33 @@ class KeyboardViewController: UIInputViewController {
         "tambien": "también",
         "musica": "música",
         "nino": "niño",
+        "despues": "después",
+        // v0.43i queue: the 2026-12-04 tilde audit (Brian) — every
+        // fossilised tilde-less form whose ONLY correct form
+        // carries the tilde, checked one by one against the
+        // dictionary. Full audit: "Auditoría de tildes.md".
+        "asi": "así",
+        "aqui": "aquí",
+        "ahi": "ahí",
+        "dia": "día",
+        "mio": "mío",
+        "estan": "están",
+        "senor": "señor",
+        "senora": "señora",
+        "montana": "montaña",
+        "manana": "mañana",
+        "nina": "niña",
+        "ninos": "niños",
+        "carino": "cariño",
+        "pequeno": "pequeño",
     ]
+
+    /// Patch entries that fire ONLY on the all-lowercase typed
+    /// form (Brian, 2026-12-04): "montana" — capitalised it is
+    /// the US state (a sentence almost never starts with the
+    /// bare mountain, it takes its article: "La montaña...");
+    /// lowercase mid-sentence it is always "montaña".
+    private static let tildePatchLowercaseOnly: Set<String> = ["montana"]
 
     private func tildeFix(for w: String, folded fw: String) -> String? {
         if personal.contains(where: { fold($0) == fw }) { return nil }
@@ -1695,7 +1721,8 @@ class KeyboardViewController: UIInputViewController {
         // the old subtitle lists) escape the rule below — but
         // these are never real words without their tilde, so
         // they always get it: tambien -> también.
-        if let forced = Self.alwaysTilde[typed] {
+        if let forced = Self.alwaysTilde[typed],
+           !(Self.tildePatchLowercaseOnly.contains(typed) && w != typed) {
             var fixed = forced
             if let first = w.first, first.isUppercase {
                 fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
@@ -2699,7 +2726,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.42i Cien mil", "")
+        flashBar("MyKeys v0.43i Tildes", "")
     }
 
     @objc private func popupToggleTapped() {
