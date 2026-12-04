@@ -1607,7 +1607,8 @@ class KeyboardViewController: UIInputViewController {
     /// 3. The fix must be exactly ONE edit away, must not merely
     ///    extend what he typed (completions are the chips' job),
     ///    and must WIN CLEARLY — a runner-up within 6 points
-    ///    means the keyboard keeps its hands off.
+    ///    means the keyboard keeps its hands off (4 points for
+    ///    a dropped-letter fix since v0.44i).
     /// 4. A learned word may only supply a fix when a dictionary
     ///    backs it or he uses it a lot (5+) — trusting a stray
     ///    learned word is how the old engine turned his "ícono"
@@ -1658,10 +1659,28 @@ class KeyboardViewController: UIInputViewController {
             for (rank, word) in list.prefix(6000).enumerated() {
                 consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
             }
+            // v0.44i (Corrector Lab Phase 1): OMISSION fixes —
+            // the word he meant carries exactly one letter he
+            // dropped — are gathered from the FULL list, not
+            // just the top 6000. A dropped letter in a less
+            // common word (correcciones, ortografía) used to be
+            // invisible to the corrector. The length pre-filter
+            // keeps the scan cheap; every other edit type stays
+            // in the top-6000 loop above.
+            for (rank, word) in list.enumerated() where rank >= 6000 {
+                guard word.count == fw.count + 1 else { continue }
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
+            }
         }
         guard let best = scored.max(by: { $0.score < $1.score }) else { return nil }
         let runnerUp = scored.filter { fold($0.word) != fold(best.word) }.map { $0.score }.max() ?? -1000
-        guard best.score - runnerUp >= 6 else { return nil }
+        // v0.44i (Corrector Lab Phase 1): a winning OMISSION
+        // fix (the winner has one letter more than he typed)
+        // only needs to win by 4 — the old flat 6 was the
+        // biggest single brake on dropped-letter fixes. Every
+        // other kind of fix still needs 6.
+        let needed = fold(best.word).count == fw.count + 1 ? 4.0 : 6.0
+        guard best.score - runnerUp >= needed else { return nil }
         var fixed = best.word
         // Keep his capitalisation.
         if let first = w.first, first.isUppercase {
@@ -1819,9 +1838,10 @@ class KeyboardViewController: UIInputViewController {
     /// v0.12: true when two folded words are exactly one edit apart
     /// (insertion, deletion, substitution or transposition).
     /// v0.27i: the AOSP price list for ONE edit, in pool points.
-    /// Substitution is cheapest — and HALF price when the wrong
-    /// letter is a physical neighbour of the right one (a graze).
-    /// Then omission, transposition, insertion. nil = not one edit.
+    /// v0.44i (Corrector Lab Phase 1): substitution is priced by
+    /// physical key distance (2.0 x grid distance, cap 6.5) and
+    /// a dropped letter costs 2.6. Then transposition, insertion.
+    /// nil = not one edit.
     private func editCostOne(_ a: String, _ b: String) -> Double? {
         let x = Array(a), y = Array(b)
         if abs(x.count - y.count) > 1 { return nil }
@@ -1830,7 +1850,18 @@ class KeyboardViewController: UIInputViewController {
             for i in x.indices where x[i] != y[i] { diffs.append(i) }
             if diffs.count == 1 {
                 let i = diffs[0]
-                return (keyNeighbours[x[i]]?.contains(y[i]) ?? false) ? 2.0 : 3.8
+                // v0.44i (Corrector Lab Phase 1): SPATIAL price —
+                // 2.0 x the Euclidean distance between the two
+                // keys on the real rows, capped at 6.5. An
+                // orthogonal neighbour costs 2.0 (as before), a
+                // diagonal ~2.8, a far key up to 6.5: far-key
+                // rivals stop stealing dropped-letter fixes. A
+                // letter with no key position keeps the old 3.8.
+                if let p = keyPositions[x[i]], let q = keyPositions[y[i]] {
+                    let dc = Double(p.col - q.col), dr = Double(p.row - q.row)
+                    return min(6.5, 2.0 * (dc * dc + dr * dr).squareRoot())
+                }
+                return 3.8
             }
             if diffs.count == 2 {
                 let i = diffs[0], j = diffs[1]
@@ -1849,7 +1880,12 @@ class KeyboardViewController: UIInputViewController {
                 j += 1
             }
         }
-        return x.count < y.count ? 4.7 : 7.2   // a is the typed text
+        // v0.44i (Corrector Lab Phase 1): a dropped letter
+        // (the candidate is longer) now costs 2.6, not 4.7 —
+        // it is Brian's most common error and the old price
+        // was strangling its fixes. An extra letter (he typed
+        // longer) stays 7.2.
+        return x.count < y.count ? 2.6 : 7.2   // a is the typed text
     }
 
     /// v0.26 (AOSP audit): physical key neighbours, from the actual
@@ -1871,6 +1907,18 @@ class KeyboardViewController: UIInputViewController {
                 }
                 map[ch] = set
             }
+        }
+        return map
+    }()
+
+    /// v0.44i (Corrector Lab Phase 1): each key's (column, row)
+    /// on the same real rows keyNeighbours is built from — the
+    /// ruler for the spatial substitution price in editCostOne.
+    private let keyPositions: [Character: (col: Int, row: Int)] = {
+        let rows = ["qwertyuiop", "asdfghjklñ", "zxcvbnm"]
+        var map: [Character: (col: Int, row: Int)] = [:]
+        for (r, row) in rows.enumerated() {
+            for (i, ch) in Array(row).enumerated() { map[ch] = (i, r) }
         }
         return map
     }()
@@ -2744,7 +2792,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.43i Tildes", "")
+        flashBar("MyKeys v0.44i Corrector", "")
     }
 
     @objc private func popupToggleTapped() {
