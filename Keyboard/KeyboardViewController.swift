@@ -1614,10 +1614,17 @@ class KeyboardViewController: UIInputViewController {
     ///    into "cono" (the 10k list did not even contain "icono",
     ///    so a real word was judged a typo).
     private func autoFix(for w: String) -> String? {
+        let fw = fold(w)
+        // v0.43i fix (Corrector Lab, 2026-12-04): the tilde PATCH
+        // runs BEFORE the length guard below — four patch words
+        // have 3 letters (asi, ahi, dia, mio) and the guard was
+        // silently killing them. The patch is a word-by-word
+        // decision by Brian, not an edit guess, so it is safe at
+        // any length. The edit-based fixer keeps its guard.
+        if !noCorrect.contains(fw), let t = tildePatch(for: w, folded: fw) { return t }
         guard w.count >= 4 else { return nil }
         // All-caps words are acronyms and intentions, not typos.
         if w == w.uppercased() { return nil }
-        let fw = fold(w)
         // v0.42i (Brian): a word missing only its tilde folds
         // exactly like the real word, so the dictionary guard
         // below would call it valid and never fix it. The tilde
@@ -1712,15 +1719,16 @@ class KeyboardViewController: UIInputViewController {
     /// lowercase mid-sentence it is always "montaña".
     private static let tildePatchLowercaseOnly: Set<String> = ["montana"]
 
-    private func tildeFix(for w: String, folded fw: String) -> String? {
+    /// The Brian-approved tilde patch on its own (v0.43i):
+    /// words whose tilde-less form already lives in the
+    /// dictionary (fossilised there by the old subtitle lists)
+    /// are never real words without their tilde, so they
+    /// always get it: tambien -> también. Runs before the
+    /// length guard (see autoFix). My Words and seeds win.
+    private func tildePatch(for w: String, folded fw: String) -> String? {
         if personal.contains(where: { fold($0) == fw }) { return nil }
         let typed = w.lowercased()
         if seedWords.contains(typed) { return nil }
-        // v0.42i patch (Brian): words whose tilde-less form
-        // already lives in the dictionary (fossilised there by
-        // the old subtitle lists) escape the rule below — but
-        // these are never real words without their tilde, so
-        // they always get it: tambien -> también.
         if let forced = Self.alwaysTilde[typed],
            !(Self.tildePatchLowercaseOnly.contains(typed) && w != typed) {
             var fixed = forced
@@ -1729,6 +1737,16 @@ class KeyboardViewController: UIInputViewController {
             }
             return fixed
         }
+        return nil
+    }
+
+    private func tildeFix(for w: String, folded fw: String) -> String? {
+        if personal.contains(where: { fold($0) == fw }) { return nil }
+        let typed = w.lowercased()
+        if seedWords.contains(typed) { return nil }
+        // The tilde patch itself lives in tildePatch (it runs
+        // earlier, before the length guard). What remains here
+        // is the unique-sibling rule.
         guard let sibs = foldedSiblings[fw], sibs.count == 1,
               let only = sibs.first, only != typed else { return nil }
         var fixed = only
