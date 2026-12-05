@@ -1771,6 +1771,35 @@ class KeyboardViewController: UIInputViewController {
                 guard word.count == fw.count + 1 else { continue }
                 consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
             }
+            // v0.49i (Corrector Lab Phase 4, LABLOG entry
+            // #15): SUBSTITUTION fixes — the candidate
+            // differs from what he typed in exactly one
+            // letter — now search down to rank 30,000.
+            // "parche" sits at ES rank 12,777, so parcge
+            // used to find no candidate at all. The lab
+            // swept the band before this shipped: to
+            // 30,000 the wrong count DROPS on both corpora
+            // (standard 33 -> 32, deep 38 -> 37) while the
+            // deep corpus gains 105 fixes; the FULL list
+            // was rejected (deep wrongs 38 -> 51, all of
+            // the damage beyond rank 30,000). The shape
+            // test is exact — same folded length, exactly
+            // one letter position different: a
+            // transposition (two positions) stays in the
+            // top-6000 loop above, where the lab's kind
+            // rule keeps it.
+            for (rank, word) in list.enumerated() where rank >= 6000 && rank < 30000 {
+                guard word.count == fw.count else { continue }
+                let cf = fold(word)
+                guard cf.count == fw.count else { continue }
+                var diffs = 0
+                for (a, b) in zip(fw, cf) where a != b {
+                    diffs += 1
+                    if diffs > 1 { break }
+                }
+                guard diffs == 1 else { continue }
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
+            }
         }
         guard let best = scored.max(by: { $0.score < $1.score }) else { return (nil, .noCandidate) }
         let runnerUp = scored.filter { fold($0.word) != fold(best.word) }.map { $0.score }.max() ?? -1000
@@ -2117,6 +2146,10 @@ class KeyboardViewController: UIInputViewController {
     /// on); all-caps words are intentions, the corrector's
     /// own standing rule; and the pair memory stores are
     /// never read or written here.
+    /// v0.49i adds pattern 3 (como -> cómo, frames F1+F2
+    /// only — Corrector Lab Phase 4, LABLOG entry #15)
+    /// and the marked-token reader its question frame
+    /// needs.
 
     /// The folded tokens before the just-completed word,
     /// in order — the patterns' only window on the
@@ -2137,6 +2170,34 @@ class KeyboardViewController: UIInputViewController {
         return tokens
     }
 
+    /// The same window with the punctuation kept: folded
+    /// word tokens in order, plus "¿" and the sentence-end
+    /// marks (".", "?", "!") as tokens of their own —
+    /// the stream the lab's benches carry as `prev`. Two
+    /// readers need it: the como pattern (its question
+    /// frame is made of "¿") and the pair stage's
+    /// language vote (it reasons over the current
+    /// sentence, so it needs the sentence ends). Every
+    /// other mark is just a separator.
+    private func contextMarkedTokens(before w: String) -> [String] {
+        let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
+        guard ctx.hasSuffix(w) else { return [] }
+        var tokens: [String] = []
+        var cur = ""
+        func flush() {
+            if !cur.isEmpty { tokens.append(fold(cur)); cur = "" }
+        }
+        for ch in ctx.dropLast(w.count) {
+            if ch.isLetter { cur.append(ch) }
+            else if ch == "¿" || ch == "." || ch == "?" || ch == "!" {
+                flush()
+                tokens.append(String(ch))
+            } else { flush() }
+        }
+        flush()
+        return tokens
+    }
+
     /// Keep his capitalisation: an initial capital on the
     /// typed word moves to the swap (the lab's
     /// _capitalise_like; tildeFix does the same inline).
@@ -2147,9 +2208,10 @@ class KeyboardViewController: UIInputViewController {
         return fixed
     }
 
-    /// The stage: pattern 1, then pattern 2 — the lab's
-    /// pattern_context order. Returns the swapped surface
-    /// or nil.
+    /// The stage: pattern 1, then pattern 2, then
+    /// pattern 3 — the lab's pattern_context order, with
+    /// como admitted in v0.49i. Returns the swapped
+    /// surface or nil.
     private func patternContextFix(for w: String, folded fw: String) -> String? {
         if personal.contains(where: { fold($0) == fw }) { return nil }
         if foldedSeeds.contains(fw) { return nil }
@@ -2157,6 +2219,7 @@ class KeyboardViewController: UIInputViewController {
         let prev = contextFoldedTokens(before: w)
         if let r = patternSubjunctive(prev: prev, typed: w) { return r }
         if let r = patternAgreement(prev: prev, typed: w) { return r }
+        if let r = patternComo(typed: w) { return r }
         return nil
     }
 
@@ -2286,6 +2349,64 @@ class KeyboardViewController: UIInputViewController {
         return tok.hasSuffix("es") && foldedESSet.contains(String(tok.dropLast(2)))
     }
 
+    /// PATTERN 3 — como -> cómo, only in the two frames
+    /// where the sentence leaves no other reading
+    /// (Corrector Lab Phase 4, LABLOG entry #15;
+    /// experiments15's pattern_como at its shipped
+    /// configuration — 10/10 positives, 0/16 negative
+    /// violations):
+    ///   F1  question-initial: an unmatched "¿" opens
+    ///       the current sentence and only connectors
+    ///       (y, o, pues, entonces, bien) stand between
+    ///       it and the typed word. Mid-question "como"
+    ///       can still mean "like" (¿comes como yo?), so
+    ///       the frame demands the initial position.
+    ///   F2  knowledge: "no" + se / sabes / sabe /
+    ///       sabemos / saben immediately before, or
+    ///       "ya se".
+    /// Bare sabes/sabe as a trigger and the
+    /// perception-verb frames were measured and
+    /// REJECTED in the lab — the evidence that decides
+    /// them is the word AFTER como, which a
+    /// completion-time stage has not seen — so they are
+    /// deliberately absent here. Only the exact surface
+    /// "como" (any capitalisation) is a candidate; My
+    /// Words and the never-correct list are
+    /// untouchable, as in every pattern.
+    private func patternComo(typed w: String) -> String? {
+        let fw = fold(w)
+        if personal.contains(where: { fold($0) == fw }) || noCorrect.contains(fw) { return nil }
+        guard w.lowercased() == "como" else { return nil }
+        let prev = contextMarkedTokens(before: w)
+        // F1 — question-initial: the last "¿" in the
+        // current sentence (no sentence-end mark after
+        // it) with only connectors between it and the
+        // typed word.
+        var qi: Int? = nil
+        var i = prev.count - 1
+        while i >= 0 {
+            if prev[i] == "." || prev[i] == "?" || prev[i] == "!" { break }
+            if prev[i] == "¿" { qi = i; break }
+            i -= 1
+        }
+        let connectors: Set<String> = ["y", "o", "pues", "entonces", "bien"]
+        if let q = qi, prev[(q + 1)...].allSatisfy({ connectors.contains($0) }) {
+            return patternCapitalise("cómo", like: w)
+        }
+        // F2 — knowledge frames.
+        let knowNo: Set<String> = ["se", "sabes", "sabe", "sabemos", "saben"]
+        if prev.count >= 2 {
+            let last = prev[prev.count - 1], before = prev[prev.count - 2]
+            if before == "no" && knowNo.contains(last) {
+                return patternCapitalise("cómo", like: w)
+            }
+            if before == "ya" && last == "se" {
+                return patternCapitalise("cómo", like: w)
+            }
+        }
+        return nil
+    }
+
     private func replaceCurrentWord(with fixed: String) {
         for _ in localWord { textDocumentProxy.deleteBackward() }
         textDocumentProxy.insertText(fixed)
@@ -2345,6 +2466,76 @@ class KeyboardViewController: UIInputViewController {
     private func pairRankEff(_ fw: String) -> Double {
         if let r = pairRank[fw] { return Double(r + 1) }
         return 100001.0
+    }
+
+    /// folded form -> its rank in ONE list (first
+    /// occurrence — the lab's _rank_map convention). The
+    /// split guard below reasons per language, where the
+    /// combined pairRank table cannot.
+    private lazy var pairRankES: [String: Int] = {
+        var map: [String: Int] = [:]
+        for (i, f) in foldedES.enumerated() where map[f] == nil { map[f] = i }
+        return map
+    }()
+
+    private lazy var pairRankEN: [String: Int] = {
+        var map: [String: Int] = [:]
+        for (i, f) in foldedEN.enumerated() where map[f] == nil { map[f] = i }
+        return map
+    }()
+
+    /// The context's dominant language, by the lab's
+    /// rank vote (experiments15._dominant_lang): every
+    /// word token of the current sentence votes for the
+    /// list where it sits at the better rank; when the
+    /// sentence offers nothing, the previous word alone
+    /// votes. nil on a tie or no votes — the guard then
+    /// cannot fire.
+    private func pairDominantLang(before w: String, prev: String?) -> String? {
+        var words: [String] = []
+        for t in contextMarkedTokens(before: w) {
+            if t == "." || t == "?" || t == "!" { words = [] }
+            else if t != "¿" { words.append(t) }
+        }
+        if words.isEmpty, let p = prev { words = [fold(p)] }
+        var es = 0, en = 0
+        for t in words {
+            let rES = pairRankES[t] ?? Int.max
+            let rEN = pairRankEN[t] ?? Int.max
+            if rES < rEN { es += 1 } else if rEN < rES { en += 1 }
+        }
+        if es > en { return "es" }
+        if en > es { return "en" }
+        return nil
+    }
+
+    /// v0.49i (Corrector Lab Phase 4, LABLOG entry #15):
+    /// split guard (b) — when BOTH halves of the winning
+    /// decomposition belong to the OTHER language than
+    /// the context's dominant one (each half at rank
+    /// <= 3000 there, and better there than in the
+    /// dominant list), the token is not a slip between
+    /// two of his words, it is a foreign word the
+    /// corrector does not know: "mykeys" inside a
+    /// Spanish sentence is not "my keys" (my = EN 15 vs
+    /// ES 3,419; keys = EN 1,331 vs ES 37,754).
+    /// Measured against the full pair bench before
+    /// shipping: zero deltas — every aggregate and every
+    /// individual decision identical — and it closes
+    /// the one false split the benchmark audit found.
+    /// When the guard blocks, the split is suppressed
+    /// and the join stages decide, exactly as join
+    /// arbitration suppresses a split.
+    private func pairSplitBlockedByLang(_ info: PairSplitInfo, before w: String, prev: String?) -> Bool {
+        guard let dom = pairDominantLang(before: w, prev: prev) else { return false }
+        let domRanks = dom == "es" ? pairRankES : pairRankEN
+        let otherRanks = dom == "es" ? pairRankEN : pairRankES
+        for f in [info.firstFold, info.secondFold] {
+            let rOther = otherRanks[f] ?? Int.max
+            let rDom = domRanks[f] ?? Int.max
+            guard rOther <= 3000, rDom > rOther else { return false }
+        }
+        return true
     }
 
     /// Principle #1 at the pair stage: his seed words and My
@@ -2644,7 +2835,8 @@ class KeyboardViewController: UIInputViewController {
             if let jc = joinCand, jc.score >= 8.0 { suppressed = true }
             else if pairFuzzyFires(fuzzy) { suppressed = true }
         }
-        if !suppressed, let info = info, pairSplitFires(info) {
+        if !suppressed, let info = info, pairSplitFires(info),
+           !pairSplitBlockedByLang(info, before: w, prev: prev) {
             var first = info.first
             if let f = w.first, f.isUppercase {
                 first = first.prefix(1).uppercased() + first.dropFirst()
@@ -3739,7 +3931,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.48i Contexto", "")
+        flashBar("MyKeys v0.49i Amplio", "")
     }
 
     @objc private func popupToggleTapped() {
