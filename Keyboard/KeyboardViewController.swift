@@ -174,8 +174,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.67i"
-    private let versionMarker = "MyKeys v0.67i Corta"
+    private let appVersionShort = "v0.68i"
+    private let versionMarker = "MyKeys v0.68i Obr"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -2293,7 +2293,23 @@ class KeyboardViewController: UIInputViewController {
             }
             return nil
         }
-        guard best.score - runnerUp >= 4.0 else { return nil }
+        // v0.68i (LABLOG #36): the append margin. When
+        // the winner's fold is exactly the typed fold
+        // plus one trailing letter (an end-omission
+        // winner — "obr" -> obra), the required margin
+        // is 3.0, not the stage's 4.0: the sweep found
+        // the yield saturates at 3.0 (obr -> obra,
+        // ugl -> ugly), the [2.0, 3.0) band is empty on
+        // every instrument, and every point was clean
+        // (zero bench deltas, zero violations on all
+        // 8,247 valid forms). A winner released by the
+        // lower margin still faces the R10 ratio gate
+        // and the both-zero rule below. The ek
+        // photo-finish branch above never reads this
+        // threshold (it is entered on the raw gap
+        // before the margin check) and is untouched.
+        let requiredMargin = (bestFold.count == fw.count + 1 && bestFold.hasPrefix(fw)) ? 3.0 : 4.0
+        guard best.score - runnerUp >= requiredMargin else { return nil }
         // The context gate: the previous word, read from
         // the document exactly as the pair stage reads it.
         guard let prev = prev else { return nil }
