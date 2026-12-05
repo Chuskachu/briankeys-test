@@ -174,8 +174,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.66i"
-    private let versionMarker = "MyKeys v0.66i Cruzadas"
+    private let appVersionShort = "v0.67i"
+    private let versionMarker = "MyKeys v0.67i Corta"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -2219,7 +2219,7 @@ class KeyboardViewController: UIInputViewController {
         var scored: [(word: String, score: Double, dict: Bool)] = []
         func consider(_ surface: String, _ base: Double, dict: Bool) {
             let cf = fold(surface)
-            guard cf != fw, !cf.hasPrefix(fw),
+            guard cf != fw, !(cf.hasPrefix(fw) && cf.count > fw.count + 1),
                   let cost = editCostOne(fw, cf) else { return }
             scored.append((surface, base - cost, dict))
         }
