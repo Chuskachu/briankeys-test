@@ -1712,6 +1712,17 @@ class KeyboardViewController: UIInputViewController {
         // decision by Brian, not an edit guess, so it is safe at
         // any length. The edit-based fixer keeps its guard.
         if !noCorrect.contains(fw), let t = tildePatch(for: w, folded: fw) { return (t, .fixed) }
+        // v0.48i (Corrector Lab Phase 3): the two enumerable
+        // context patterns — their own stage beside the
+        // tilde patch, before the length guard (pattern 2's
+        // hand list holds a 3-letter word, "fea") and before
+        // the dictionary guard below (both patterns swap
+        // words that DO exist — arreglé, larga — because
+        // the sentence around them says so). A pattern fire
+        // is a fix like any other here: replaceCurrentWord
+        // swaps it, the undo chip offers his original, and
+        // reverting blacklists it the same way.
+        if !noCorrect.contains(fw), let p = patternContextFix(for: w, folded: fw) { return (p, .fixed) }
         guard w.count >= 4 else { return (nil, .guardRefusal) }
         // All-caps words are acronyms and intentions, not typos.
         if w == w.uppercased() { return (nil, .guardRefusal) }
@@ -2088,6 +2099,193 @@ class KeyboardViewController: UIInputViewController {
         return fixed
     }
 
+    // MARK: - v0.48i: context patterns (Corrector Lab Phase 3)
+
+    /// v0.48i (Corrector Lab Phase 3 — patterns_v1.py is the
+    /// spec, LABLOG entry #12 the bench: pattern 1 scored
+    /// 85/85 positives with 61/61 negatives held, pattern 2
+    /// 16/16 with 12/12 held, ZERO violations): two
+    /// enumerable context patterns. Each is a short
+    /// reviewed list, a context test that must be
+    /// UNAMBIGUOUS, and a swap between two known surfaces.
+    /// Mixed or absent context is silence. The hard guards
+    /// are checked first and re-checked inside each
+    /// pattern, as the lab checks them: My Words
+    /// (Principle #1), the seeds and noCorrect are never
+    /// pattern targets; the Corrector switch gates the
+    /// whole stage (autoFixDetailed only runs when it is
+    /// on); all-caps words are intentions, the corrector's
+    /// own standing rule; and the pair memory stores are
+    /// never read or written here.
+
+    /// The folded tokens before the just-completed word,
+    /// in order — the patterns' only window on the
+    /// sentence. Read from the document the same way
+    /// previousWord reads the pair judge's context; if
+    /// the document does not end with his word, there is
+    /// no context and the patterns stay silent.
+    private func contextFoldedTokens(before w: String) -> [String] {
+        let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
+        guard ctx.hasSuffix(w) else { return [] }
+        var tokens: [String] = []
+        var cur = ""
+        for ch in ctx.dropLast(w.count) {
+            if ch.isLetter { cur.append(ch) }
+            else if !cur.isEmpty { tokens.append(fold(cur)); cur = "" }
+        }
+        if !cur.isEmpty { tokens.append(fold(cur)) }
+        return tokens
+    }
+
+    /// Keep his capitalisation: an initial capital on the
+    /// typed word moves to the swap (the lab's
+    /// _capitalise_like; tildeFix does the same inline).
+    private func patternCapitalise(_ fixed: String, like typed: String) -> String {
+        if let first = typed.first, first.isUppercase {
+            return fixed.prefix(1).uppercased() + fixed.dropFirst()
+        }
+        return fixed
+    }
+
+    /// The stage: pattern 1, then pattern 2 — the lab's
+    /// pattern_context order. Returns the swapped surface
+    /// or nil.
+    private func patternContextFix(for w: String, folded fw: String) -> String? {
+        if personal.contains(where: { fold($0) == fw }) { return nil }
+        if foldedSeeds.contains(fw) { return nil }
+        if w.count >= 2 && w == w.uppercased() { return nil }
+        let prev = contextFoldedTokens(before: w)
+        if let r = patternSubjunctive(prev: prev, typed: w) { return r }
+        if let r = patternAgreement(prev: prev, typed: w) { return r }
+        return nil
+    }
+
+    /// PATTERN 1 — the que-subjunctive swap. For -ar verbs
+    /// the 1st-person preterite (arreglé) and the present
+    /// subjunctive (arregle) are fold-twins: same folded
+    /// form, two dictionary surfaces differing only in the
+    /// final tilde. Context decides which one the sentence
+    /// wants (patternContextClass): in a subjunctive frame
+    /// the preterite becomes the subjunctive; in a past
+    /// frame the subjunctive form gains its tilde. The
+    /// twin pairs ship as DATA in BigramData — 945
+    /// infinitive-anchored pairs — never as morphology
+    /// rules. (patterns_v1.pattern_subjunctive.)
+    private func patternSubjunctive(prev: [String], typed w: String) -> String? {
+        let fw = fold(w)
+        if personal.contains(where: { fold($0) == fw }) || noCorrect.contains(fw) { return nil }
+        guard let pair = BigramData.twinPairs[fw] else { return nil }
+        let low = w.lowercased()
+        guard low == pair.pret || low == pair.subj else { return nil }
+        let frame = patternContextClass(prev)
+        if frame == .subj && low == pair.pret {
+            return patternCapitalise(pair.subj, like: w)
+        }
+        if frame == .past && low == pair.subj {
+            return patternCapitalise(pair.pret, like: w)
+        }
+        return nil
+    }
+
+    private enum PatternFrame { case subj, past }
+
+    /// Which frame the sentence is in — the lab's
+    /// _context_class. SUBJ: one of the 71 triggers
+    /// (volition verbs, already-subjunctive forms) stands
+    /// in the 8 tokens before the last "que" preceding
+    /// the typed word ("que" itself searched in the last
+    /// 8 tokens). PAST: a past marker (ayer, anoche,
+    /// anteayer) in the last 6 tokens and no subjunctive
+    /// trigger. Anything else: no frame, hands off.
+    private func patternContextClass(_ prev: [String]) -> PatternFrame? {
+        var qi: Int? = nil
+        var i = prev.count - 1
+        while i >= 0 && i >= prev.count - 8 {
+            if prev[i] == "que" { qi = i; break }
+            i -= 1
+        }
+        if let q = qi {
+            let lo = max(0, q - 8)
+            if prev[lo..<q].contains(where: { BigramData.patternTriggers.contains($0) }) {
+                return .subj
+            }
+        }
+        if prev.suffix(6).contains(where: { BigramData.patternPastMarkers.contains($0) }) {
+            return .past
+        }
+        return nil
+    }
+
+    /// PATTERN 2 — feminine adjective number agreement.
+    /// One of the 55 hand-reviewed feminine adjectives
+    /// (BigramData.patternAdjFemFolds — the hand list IS
+    /// the mechanism; the generated superset was measured
+    /// and rejected in the lab because it fires on nouns
+    /// and verb forms) gains its -s when the governing
+    /// context is unambiguously plural. The plural
+    /// surface must exist in the dictionary.
+    /// (patterns_v1.pattern_agreement, translated line
+    /// for line.)
+    private func patternAgreement(prev: [String], typed w: String) -> String? {
+        let fw = fold(w)
+        if personal.contains(where: { fold($0) == fw }) || noCorrect.contains(fw) { return nil }
+        guard BigramData.patternAdjFemFolds.contains(fw), !fw.hasSuffix("s") else { return nil }
+        let pluralFold = fw + "s"
+        guard foldedESSet.contains(pluralFold),
+              let surface = foldedSiblings[pluralFold]?.first else { return nil }
+        let (v1, weak) = patternAgreementScan(prev, 1)
+        if v1 == .block { return nil }
+        if v1 != .fire {
+            let (v2, _) = patternAgreementScan(prev, 2)
+            if v2 == .block { return nil }
+            if v2 != .fire {
+                guard weak, prev.count >= 2,
+                      BigramData.patternPluralDet.contains(prev[prev.count - 2])
+                else { return nil }
+            }
+        }
+        return patternCapitalise(surface, like: w)
+    }
+
+    private enum PatternScan { case fire, block }
+
+    /// (verdict, weak) for the token i places back — the
+    /// lab's scan(). A feminine plural determiner vouches
+    /// at once; a gender-free plural determiner (mis, tus,
+    /// sus) directly before the adjective is itself the
+    /// plural evidence; a masculine or singular marker
+    /// blocks outright; a plural-looking noun in -as
+    /// vouches, in -os blocks, in -es is only weak
+    /// evidence (gender-blind once folded, it needs a
+    /// feminine determiner one token further back).
+    private func patternAgreementScan(_ prev: [String], _ i: Int) -> (verdict: PatternScan?, weak: Bool) {
+        guard prev.count >= i else { return (nil, false) }
+        let tok = prev[prev.count - i]
+        if BigramData.patternPluralDet.contains(tok) { return (.fire, false) }
+        if BigramData.patternNeutralDet.contains(tok) {
+            return i == 1 ? (.fire, false) : (nil, false)
+        }
+        if BigramData.patternSingularDet.contains(tok) || BigramData.patternMascDet.contains(tok) {
+            return (.block, false)
+        }
+        if patternPluralLooking(tok) {
+            if tok.hasSuffix("os") { return (.block, false) }
+            if tok.hasSuffix("as") { return (.fire, false) }
+            return (nil, true)
+        }
+        return (nil, false)
+    }
+
+    /// A dictionary word that looks like a plural noun:
+    /// stripping -s (or -es) lands on another dictionary
+    /// word. (The lab's _plural_looking, on folded
+    /// tokens.)
+    private func patternPluralLooking(_ tok: String) -> Bool {
+        guard tok.count >= 4, foldedESSet.contains(tok) else { return false }
+        if foldedESSet.contains(String(tok.dropLast())) { return true }
+        return tok.hasSuffix("es") && foldedESSet.contains(String(tok.dropLast(2)))
+    }
+
     private func replaceCurrentWord(with fixed: String) {
         for _ in localWord { textDocumentProxy.deleteBackward() }
         textDocumentProxy.insertText(fixed)
@@ -2269,6 +2467,8 @@ class KeyboardViewController: UIInputViewController {
         var gap: Double
         var firstRank: Int?
         var secondRank: Int?
+        var firstFold: String
+        var secondFold: String
     }
 
     private func pairSplitInfo(_ fw: String) -> PairSplitInfo? {
@@ -2293,7 +2493,39 @@ class KeyboardViewController: UIInputViewController {
         return PairSplitInfo(score: best.score, first: best.first, second: best.second,
                              runner: ranked.count > 1 ? ranked[1].score : nil,
                              gap: gap,
-                             firstRank: pairRank[best.fa], secondRank: pairRank[best.fb])
+                             firstRank: pairRank[best.fa], secondRank: pairRank[best.fb],
+                             firstFold: best.fa, secondFold: best.fb)
+    }
+
+    /// How often the two halves of a split follow each
+    /// other as a sequence: the lab's seed table
+    /// (BigramData, top 5.000 pairs) plus HIS OWN learned
+    /// counts from the noteCompleted store — the hybrid
+    /// entry #13 measured as neutral on the bench and
+    /// free insurance off it. Absent pair = 0.
+    private func bigramPairCount(_ fa: String, _ fb: String) -> Int {
+        BigramData.seedCount(fa, fb) + learnedBigramCount(fa, fb)
+    }
+
+    /// The learned half of the pair count, read out of
+    /// the noteCompleted store (bk_bigrams_v1: previous
+    /// word -> follower -> count). Its keys are SURFACES
+    /// (the previous word lowercased, the follower as it
+    /// was completed), so the folded pair is matched
+    /// surface by surface: every surface of the first
+    /// half as a key, every follower that folds to the
+    /// second half counted.
+    private func learnedBigramCount(_ fa: String, _ fb: String) -> Int {
+        var prevs = Set<String>([fa])
+        if let sibs = foldedSiblings[fa] {
+            for s in sibs { prevs.insert(s.lowercased()) }
+        }
+        var total = 0
+        for p in prevs {
+            guard let followers = bigrams[p] else { continue }
+            for (next, c) in followers where fold(next) == fb { total += c }
+        }
+        return total
     }
 
     /// The split verdict at the lab's operating point: the
@@ -2302,15 +2534,26 @@ class KeyboardViewController: UIInputViewController {
     /// separates "o por" from "vigila no") — clears -10.0,
     /// no rival split crowds it, and it beats the best
     /// competing one-edit fix by 1.5.
+    /// v0.48i (Corrector Lab Phase 3, LABLOG entry #12):
+    /// the bigram context term joins the same channel —
+    /// the boost 0.5 * log10(2C+1), C the pair count of
+    /// the two halves as a sequence (seed + learned, see
+    /// bigramPairCount), lifts the score AND the
+    /// competition gap, exactly where experiments12's
+    /// split_fires_ctx adds it. C = 0 -> boost 0 -> the
+    /// v0.45i verdict, untouched. The prior is kept, as
+    /// adopted: the two stack, and their failure modes
+    /// are independent.
     private func pairSplitFires(_ info: PairSplitInfo) -> Bool {
         var bonus = 0.0
         if let ra = info.firstRank, let rb = info.secondRank, ra <= 3000, rb <= 3000 {
             bonus = 1.5
         }
-        let s = info.score + bonus
+        let ctxBoost = 0.5 * log10(2.0 * Double(bigramPairCount(info.firstFold, info.secondFold)) + 1.0)
+        let s = info.score + bonus + ctxBoost
         guard s >= -10.0 else { return false }
         if let r = info.runner, s - r < 0.0 { return false }
-        return info.gap + bonus >= 1.5
+        return info.gap + bonus + ctxBoost >= 1.5
     }
 
     /// prev+word read as one word: its dictionary surface
@@ -3496,7 +3739,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.47i Memoria", "")
+        flashBar("MyKeys v0.48i Contexto", "")
     }
 
     @objc private func popupToggleTapped() {
