@@ -174,8 +174,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.62i"
-    private let versionMarker = "MyKeys v0.62i Datos"
+    private let appVersionShort = "v0.63i"
+    private let versionMarker = "MyKeys v0.63i Panel"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -4802,6 +4802,12 @@ class KeyboardViewController: UIInputViewController {
         // Erase here either — the data leaves through the
         // Words editor's single 📋 Data button, and its
         // 🗑 Data is the diagnostics family's only clear.
+        // v0.63i (Brian): a 📋 Data button HERE too, just
+        // left of the language flip — long-press 123 already
+        // opens this panel, so exporting no longer needs the
+        // trip into the Words editor. Same handler, same
+        // combined copy (diary + taps).
+        variantStrip.addArrangedSubview(stripButton("📋 Data", #selector(dataCopyTapped)))
         variantStrip.addArrangedSubview(stripButton(
             lang == "en" ? "🌐 EN" : lang == "bi" ? "🌐 ES+EN" : "🌐 ES", #selector(langToggleTapped)))
         variantStrip.addArrangedSubview(stripButton("🎨 Editor", #selector(editorTapped)))
