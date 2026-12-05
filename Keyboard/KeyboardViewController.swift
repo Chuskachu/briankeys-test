@@ -2442,6 +2442,26 @@ class KeyboardViewController: UIInputViewController {
                     }
                 }
             }
+            // v0.46i (Brian — the Gorita case, lab entry #10):
+            // seeds and My Words ALSO enter through this
+            // near-word channel, at their base minus the edit
+            // price. Until now they were prefix-only in the
+            // bar, so one wrong letter inside a saved word
+            // (gorota for Gorita) removed it from every
+            // channel at once and he had to delete back to
+            // "gor"/"gori" before she was offered again.
+            for (i, seed) in seedWords.enumerated()
+            where !foldedSeeds[i].hasPrefix(fp) {
+                if let cost = editCostOne(fp, foldedSeeds[i]) {
+                    addToPool(seed, 95 - cost)
+                }
+            }
+            for w in personal.sorted { (learned[$0] ?? 0) > (learned[$1] ?? 0) }
+            where !fold(w).hasPrefix(fp) {
+                if let cost = editCostOne(fp, fold(w)) {
+                    addToPool(w, 90 - cost)
+                }
+            }
         }
         // v0.21: the word -> emoji offer lives in emojiSlot(), last chip.
         let ranked = pool.values
@@ -3178,7 +3198,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.45i Pares", "")
+        flashBar("MyKeys v0.46i Cercanas", "")
     }
 
     @objc private func popupToggleTapped() {
