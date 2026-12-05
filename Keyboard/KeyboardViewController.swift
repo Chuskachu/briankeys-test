@@ -3000,11 +3000,14 @@ class KeyboardViewController: UIInputViewController {
     }
 
     /// How often the two halves of a split follow each
-    /// other as a sequence: the lab's seed table
-    /// (BigramData, top 5.000 pairs) plus HIS OWN learned
-    /// counts from the noteCompleted store — the hybrid
-    /// entry #13 measured as neutral on the bench and
-    /// free insurance off it. Absent pair = 0.
+    /// other as a sequence: the lab's seed tables
+    /// (BigramData, top 5.000 pairs per language —
+    /// Spanish since v0.48i, English since v0.55i; a
+    /// pair attested in both takes the MAX) plus HIS
+    /// OWN learned counts from the noteCompleted store
+    /// — the hybrid entry #13 measured as neutral on
+    /// the bench and free insurance off it. Absent
+    /// pair = 0.
     private func bigramPairCount(_ fa: String, _ fb: String) -> Int {
         BigramData.seedCount(fa, fb) + learnedBigramCount(fa, fb)
     }
@@ -4598,7 +4601,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.54i Idioma", "")
+        flashBar("MyKeys v0.55i Bilateral", "")
     }
 
     @objc private func popupToggleTapped() {
