@@ -174,8 +174,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.68i"
-    private let versionMarker = "MyKeys v0.68i Obr"
+    private let appVersionShort = "v0.69i"
+    private let versionMarker = "MyKeys v0.69i Buscar"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -210,6 +210,11 @@ class KeyboardViewController: UIInputViewController {
     private let bordersKey = "bk_borders_v1"
     private let enterKeyKey = "bk_enter_v1"   // v0.26: optional ⏎ key
     private var enterKeyOn = false
+    /// v0.69i: the host field's return-key type, snapshotted
+    /// for building the return key's face (refreshed in
+    /// viewWillAppear and on every textDidChange).
+    private var fieldReturnKeyType: UIReturnKeyType = .default
+    private let returnKeyTag = 6901
     private let dismissKey = "bk_dismiss_v1"   // v0.32: 0 Flick, 1 Button, 2 Both, 3 Off
     private var dismissMode = 0
     private let fontKey = "bk_font_v1"
@@ -538,6 +543,10 @@ class KeyboardViewController: UIInputViewController {
         let dismissPan = UIPanGestureRecognizer(target: self, action: #selector(dismissPanMoved(_:)))
         dismissPan.cancelsTouchesInView = false
         view.addGestureRecognizer(dismissPan)
+        // v0.69i: read the field's return-key type BEFORE the
+        // pages build, so the return key is born wearing the
+        // right face (the cache was just emptied above).
+        fieldReturnKeyType = textDocumentProxy.returnKeyType
         // buildKeyboardNow, NOT buildKeyboard: the snapshot cover is
         // pointless (and possibly a blank flash) before first layout.
         buildKeyboardNow()
@@ -595,6 +604,7 @@ class KeyboardViewController: UIInputViewController {
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         applyAppAppearance()   // v0.17: the field (and its look) can change under us
+        refreshReturnKey()   // v0.69i: the return key wears the field's face
         autoShiftIfNeeded()
         // If the proxy's word disagrees with our mirror, the change came
         // from outside: adopt it and refresh the bar. When they agree,
@@ -935,6 +945,29 @@ class KeyboardViewController: UIInputViewController {
         return b
     }
 
+    /// v0.69i (Brian): the delete key's \u{232B} text glyph
+    /// read minuscule — functionKey draws titles at 18 pt
+    /// while his letters run at 30, and U+232B's ink is
+    /// small inside its em box on top of that. The v0.42i
+    /// hide-button cure, applied to every page's delete
+    /// key: the SF Symbol delete.left as the image, title
+    /// nil. The tap log keeps naming it \u{232B} (keyLabel
+    /// reads the accessibility label first), and if the
+    /// symbol is ever missing the glyph stays, enlarged.
+    private func deleteKey() -> KeyButton {
+        let del = functionKey("\u{232B}", action: #selector(deleteTapped))
+        if let sym = UIImage(systemName: "delete.left",
+                             withConfiguration: UIImage.SymbolConfiguration(pointSize: 25, weight: .medium)) {
+            del.setTitle(nil, for: .normal)
+            del.setImage(sym, for: .normal)
+            del.tintColor = keyTitleColor
+            del.accessibilityLabel = "\u{232B}"
+        } else {
+            del.titleLabel?.font = .systemFont(ofSize: 26)
+        }
+        return del
+    }
+
     @objc private func keyTouchedDown(_ sender: KeyButton) {
         // v0.2: haptics ONLY on the space bar — a heavy double pulse.
         // All other keys are silent: at Brian's speed the pulse lands
@@ -1012,7 +1045,7 @@ class KeyboardViewController: UIInputViewController {
             let k = letterKey(ch, variants: ch == "n" ? ["ñ"] : [])
             row3.append(k); letterButtons.append(k)
         }
-        let del = functionKey("⌫", action: #selector(deleteTapped))
+        let del = deleteKey()
         del.isDeleteKey = true
         del.haptic = .rigidDelete
         addDeleteHold(to: del)
@@ -1032,7 +1065,7 @@ class KeyboardViewController: UIInputViewController {
         mainStack.addArrangedSubview(makeRow(["-", "/", ":", ";", "(", ")", "$", "¥", "&", "@", "\""].map { punctKey($0) }))
         var row3: [KeyButton] = [functionKey("#+=", action: #selector(showSymbols))]
         for ch in [".", ",", "?", "!", "'"] { row3.append(punctKey(ch)) }
-        let del = functionKey("⌫", action: #selector(deleteTapped))
+        let del = deleteKey()
         del.isDeleteKey = true
         del.haptic = .rigidDelete
         addDeleteHold(to: del)
@@ -1048,7 +1081,7 @@ class KeyboardViewController: UIInputViewController {
         mainStack.addArrangedSubview(makeRow(["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"].map { punctKey($0) }))
         var row3: [KeyButton] = [functionKey("123", action: #selector(showNumbers))]
         for ch in [".", ",", "?", "!", "'"] { row3.append(punctKey(ch)) }
-        let del = functionKey("⌫", action: #selector(deleteTapped))
+        let del = deleteKey()
         del.isDeleteKey = true
         del.haptic = .rigidDelete
         addDeleteHold(to: del)
@@ -1238,7 +1271,7 @@ class KeyboardViewController: UIInputViewController {
         spaceLP.minimumPressDuration = 0.4
         space.addGestureRecognizer(spaceLP)
         row.addArrangedSubview(space)
-        let del = functionKey("⌫", action: #selector(deleteTapped))
+        let del = deleteKey()
         del.widthAnchor.constraint(equalToConstant: 64).isActive = true
         addDeleteHold(to: del)
         row.addArrangedSubview(del)
@@ -1384,8 +1417,27 @@ class KeyboardViewController: UIInputViewController {
             hide.widthAnchor.constraint(equalToConstant: 42).isActive = true
             row.addArrangedSubview(hide)
         }
-        if enterKeyOn {
+        // v0.69i (Brian): in an ACTION field (the host's
+        // returnKeyType is search/go/send/...) the return
+        // key EXISTS even with his Enter option off — a
+        // keyboard that cannot submit a search sends its
+        // user to Apple's, possibly for good (his words,
+        // 2026-12-05). It wears the field's own face (see
+        // styleReturnKey). In ordinary fields the shipped
+        // ⏎ shows only when his option is on, exactly as
+        // before. The trait snapshot is refreshed by
+        // refreshReturnKey, which drops the page cache
+        // and rebuilds when the type changes.
+        let actionField = isActionReturnKeyType(fieldReturnKeyType)
+        if enterKeyOn || actionField {
             let enter = functionKey("⏎", action: #selector(returnTapped))
+            enter.tag = returnKeyTag
+            if actionField {
+                styleReturnKey(enter, for: fieldReturnKeyType)
+                if textDocumentProxy.enablesReturnKeyAutomatically, proxyFieldIsEmpty() {
+                    enter.alpha = 0.4   // dimmed while empty, still live
+                }
+            }
             enter.widthAnchor.constraint(equalToConstant: 54).isActive = true
             row.addArrangedSubview(enter)
         }
@@ -2309,6 +2361,53 @@ class KeyboardViewController: UIInputViewController {
         // threshold (it is entered on the raw gap
         // before the margin check) and is untouched.
         let requiredMargin = (bestFold.count == fw.count + 1 && bestFold.hasPrefix(fw)) ? 3.0 : 4.0
+        // v0.69i (LABLOG entries #37-#38): the sister
+        // arbitration, in its SCOPED reading. When the top
+        // two folds are BOTH exactly the typed fold plus
+        // one trailing letter (the sister shape — otr ->
+        // otra/otro, dij -> dijo/dije, tuv -> tuvo/tuve),
+        // the score gap is a photo-finish by construction
+        // (every measured sister gap is < 1.0) and the
+        // margin verdict below can only refuse; where it
+        // would, the previous word's bigram counts judge
+        // instead: the higher-count seat fires iff
+        // hi >= 10 * max(lo, 1) — the R10 bar this stage
+        // already trusts — and no previous word, or both
+        // counts zero, refuses. The counts read the same
+        // source the R10 gate below reads, which since
+        // this version includes the sister-domain seed
+        // (BigramData, entry #38): under the merged
+        // source the lab's natural bench reproduces its
+        // full-table ledger digit for digit (95R/2W/155
+        // silent), because frames like (no, dijo) = 518
+        // vs (no, dije) = 782 finally attest BOTH sisters
+        // on device. The arbitration replaces the verdict
+        // inside its scope only: a sister field the margin
+        // already passes never reaches it, and outside
+        // the sister shape nothing in this stage moves.
+        if best.score - runnerUp < requiredMargin,
+           let sisterWord = rivals.filter({ $0.score == runnerUp })
+                                  .map({ $0.word }).max() {
+            let sisterFold = fold(sisterWord)
+            if bestFold.count == fw.count + 1, bestFold.hasPrefix(fw),
+               sisterFold.count == fw.count + 1, sisterFold.hasPrefix(fw) {
+                guard let prev = prev else { return nil }
+                let pf = fold(prev)
+                let cw = bigramPairCount(pf, bestFold)
+                let cr = bigramPairCount(pf, sisterFold)
+                if cw == 0 && cr == 0 { return nil }
+                let bestIsFit = cw >= cr
+                let hi = bestIsFit ? cw : cr
+                let lo = bestIsFit ? cr : cw
+                guard Double(hi) >= 10.0 * Double(max(lo, 1)) else { return nil }
+                var fixed = bestIsFit ? best.word : sisterWord
+                // Keep his capitalisation.
+                if let first = w.first, first.isUppercase {
+                    fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
+                }
+                return fixed
+            }
+        }
         guard best.score - runnerUp >= requiredMargin else { return nil }
         // The context gate: the previous word, read from
         // the document exactly as the pair stage reads it.
@@ -6019,12 +6118,125 @@ class KeyboardViewController: UIInputViewController {
         updateSuggestions()
     }
 
+    // MARK: - v0.69i: the return key learns the field's face
+    //
+    // Brian (2026-12-05): in apps that need a Search
+    // action (Google Maps) MyKeys' Enter did nothing and
+    // he had to leave for Apple's keyboard — the kind of
+    // exit a user may never come back from. The full
+    // findings live in the search-key research note in
+    // hidden_files; the short version: UITextDocumentProxy
+    // conforms to UITextInputTraits, so the host field's
+    // returnKeyType was readable all along — MyKeys
+    // simply never read it. The fixes, as ranked there:
+    // (1) a real return key wearing the field's face
+    // exists in action fields even with his Enter option
+    // off (bottomRow); (2) the space flick acts as
+    // return in action fields without demanding the
+    // trailing-space conversion that silently swallowed
+    // it; (3) an action return submits the text as
+    // typed — no corrector stage rewrites the query.
+
+    /// The action types: submitting is the field's whole
+    /// point. (.default and .continue are not actions.)
+    private func isActionReturnKeyType(_ t: UIReturnKeyType) -> Bool {
+        switch t {
+        case .search, .google, .yahoo, .go, .send, .done,
+             .next, .join, .route, .emergencyCall:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func proxyFieldIsEmpty() -> Bool {
+        (textDocumentProxy.documentContextBeforeInput ?? "").isEmpty
+            && (textDocumentProxy.documentContextAfterInput ?? "").isEmpty
+    }
+
+    /// Re-read the host's return-key type (called from
+    /// textDidChange — Apple's documented pattern). A
+    /// CHANGE drops the page cache and rebuilds, the
+    /// appearance-flip pattern, so it happens on focus
+    /// moves, not per keystroke. The dim state (an
+    /// auto-return field sitting empty) is refreshed on
+    /// every call; it is paint only — the key stays live.
+    private func refreshReturnKey() {
+        let t = textDocumentProxy.returnKeyType
+        if t != fieldReturnKeyType {
+            fieldReturnKeyType = t
+            if mainStack != nil {
+                pageCache.removeAll()   // cached pages wear the old face
+                suppressNextCacheSave = true   // v0.22: don't re-save the stale page
+                buildKeyboard()
+            }
+        }
+        updateReturnKeyDim()
+    }
+
+    private func updateReturnKeyDim() {
+        guard let btn = view.viewWithTag(returnKeyTag) else { return }
+        let dim = isActionReturnKeyType(fieldReturnKeyType)
+            && textDocumentProxy.enablesReturnKeyAutomatically
+            && proxyFieldIsEmpty()
+        btn.alpha = dim ? 0.4 : 1.0
+    }
+
+    /// The return key's face in an action field: the
+    /// magnifier for the search family, the type's own
+    /// word otherwise — the system keyboards' convention.
+    private func styleReturnKey(_ b: KeyButton, for t: UIReturnKeyType) {
+        func symbol(_ name: String, _ fallback: String) {
+            if let sym = UIImage(systemName: name,
+                                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 24, weight: .medium)) {
+                b.setTitle(nil, for: .normal)
+                b.setImage(sym, for: .normal)
+                b.tintColor = keyTitleColor
+            } else {
+                b.setTitle(fallback, for: .normal)
+            }
+        }
+        switch t {
+        case .search, .google, .yahoo: symbol("magnifyingglass", "Search")
+        case .emergencyCall: symbol("phone.fill", "SOS")
+        case .go: b.setTitle("Go", for: .normal)
+        case .send: b.setTitle("Send", for: .normal)
+        case .done: b.setTitle("Done", for: .normal)
+        case .next: b.setTitle("Next", for: .normal)
+        case .join: b.setTitle("Join", for: .normal)
+        case .route: b.setTitle("Route", for: .normal)
+        default: break
+        }
+        b.accessibilityLabel = "Return"
+    }
+
     /// v0.5 (Brian): the downward flick on the space bar = Enter. The
     /// space was already committed on touch-down; convert it — but ONLY
     /// when the document really ends with that plain space. If the tap
     /// was the second half of a double-space, the text ends in ". " and
     /// the flick is ignored (no half-converted punctuation).
     @objc private func spaceFlickedToEnter() {
+        // v0.69i: in an action field the flick IS the
+        // return key, unconditionally (research fix 2):
+        // the conversion guard below silently swallowed
+        // the flick in fields whose reported context does
+        // not end with the committed space — Google Maps
+        // was Brian's case. A trailing space is eaten
+        // only when it is really there: the one this very
+        // touch committed. returnTapped takes its own
+        // action branch from here.
+        if isActionReturnKeyType(textDocumentProxy.returnKeyType) {
+            let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
+            if ctx.hasSuffix(" ") {
+                textDocumentProxy.deleteBackward()
+            }
+            lastSpaceAt = nil
+            if logEnabled {
+                logEvent(k: "SPACE", m: "flick-enter", viewPoint: .zero, frame: nil)
+            }
+            returnTapped()
+            return
+        }
         let context = textDocumentProxy.documentContextBeforeInput ?? ""
         guard context.hasSuffix(" "), !context.hasSuffix(". ") else { return }
         textDocumentProxy.deleteBackward()
@@ -6059,6 +6271,21 @@ class KeyboardViewController: UIInputViewController {
         tapCursorMoved = false   // v0.51i (T1)
         if emojiSearchOn { exitEmojiSearch(); return }   // v0.35i
         pendingVariantKey = nil; pendingBaseChar = nil   // v0.4
+        // v0.69i: in an action field the return submits
+        // the text AS TYPED (research fix 3) — no
+        // corrector stage may rewrite a search query on
+        // its way out, and the field gets one clean
+        // insert, no delete/insert churn before it. The
+        // shipped path below (completeWord first, then
+        // the newline, then the new-paragraph shift)
+        // still governs ordinary fields, byte for byte.
+        if isActionReturnKeyType(textDocumentProxy.returnKeyType) {
+            localWord = ""
+            lastCompletedWord = nil
+            textDocumentProxy.insertText("\n")
+            updateSuggestions()
+            return
+        }
         completeWord()
         localWord = ""
         lastCompletedWord = nil   // v0.6: a new line starts a new phrase
