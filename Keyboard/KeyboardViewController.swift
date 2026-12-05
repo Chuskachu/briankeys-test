@@ -22,12 +22,17 @@ import UIKit
 /// - Shift: tap = one capital, double-tap = caps lock, auto-on after ". ".
 ///
 /// Input model (V1.5–V1.7): letters commit on touch DOWN (touch-up lost
-/// too many letters at Brian's speed), dragging into another typing key
-/// commits it too (slide-commit, V1.6), and V1.7 adds a proximity rescue:
+/// too many letters at Brian's speed), and V1.7 adds a proximity rescue:
 /// a touch that begins in the dead gap BETWEEN keys is assigned by the
 /// view controller to the nearest typing key — there are no dead zones.
 /// Dangerous keys (return, delete, shift, mode) are NEVER assigned by
 /// proximity; they only fire on a direct hit.
+///
+/// v0.59i (Brian's call, 2026-12-05): slide-commit (V1.6 drag-typing)
+/// and glide typing (v0.23, the FlorisBoard classifier port) are
+/// REMOVED — MyKeys is a tap-typing keyboard; the corrector, not the
+/// slide, is the differentiator. Dragging types nothing; the
+/// proximity rescue (a tap feature) stays.
 
 private class KeyButton: UIButton {
     enum Haptic { case lightKey, heavySpace, rigidDelete, mediumReturn, select }
@@ -42,25 +47,11 @@ private class KeyButton: UIButton {
         return bounds.insetBy(dx: -hitExpand, dy: 0).contains(point)
     }
 
-    // Slide-commit ("el arrastre escribe", V1.6). Brian's own diagnosis:
-    // at speed he drags his finger across keys without lifting, and every
-    // key after the first was silently lost. When a touch drags well INTO
-    // another typing key, that key commits too — once per key per touch.
-    // Function keys are never slide targets: a glide must not delete or
-    // submit by accident.
-    static var slideTargets: [KeyButton] = []
     /// v0.9: a space-bar trackpad session is walking the cursor (set
-    /// by the VC); while it runs, touches must not flick or slide.
+    /// by the VC); while it runs, touches must not flick.
     static var trackpadMode = false
     /// v0.2: window frames cached at layout time (see touchesMoved).
     static var frameCache: [ObjectIdentifier: CGRect] = [:]
-    var slideEnabled = false
-    var onSlideCommit: ((KeyButton, CGPoint) -> Void)?
-    /// v0.23: glide typing needs the lift moment (the guess lands then).
-    var onSlideEnd: (() -> Void)?
-    /// v0.25: glide v3 scores the trace's GEOMETRY — the raw points.
-    var onGlidePoint: ((CGPoint) -> Void)?
-    private var slidCommitted: Set<ObjectIdentifier> = []
 
     // v0.5 (Brian): flick DOWN on the space bar = Enter (the Return key
     // is gone; the bar runs to the right edge where his thumb lands).
@@ -75,7 +66,6 @@ private class KeyButton: UIButton {
     static var onAnyTouchDown: ((KeyButton, CGPoint) -> Void)?
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        slidCommitted = [ObjectIdentifier(self)]
         flickFired = false
         if let t = touches.first {
             touchStartY = t.location(in: nil).y
@@ -87,42 +77,17 @@ private class KeyButton: UIButton {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesMoved(touches, with: event)
         // v0.9: during a trackpad session the finger's travel moves the
-        // cursor — it must not flick an Enter or slide-commit letters.
+        // cursor — it must not flick an Enter.
         if KeyButton.trackpadMode { return }
-        // v0.5 flick check first: it must work even where slide is off
-        // (the emoji page's space bar has no slide machinery).
+        // v0.5 flick check: it must work on every space bar, including
+        // the emoji page's.
         if isSpaceKey, !flickFired, let startY = touchStartY, let t = touches.first,
            t.location(in: nil).y - startY >= 24 {
             flickFired = true
             onFlickDown?()
         }
-        if let gp = onGlidePoint, let t = touches.first {
-            gp(t.location(in: nil))
-        }
-        guard slideEnabled, let touch = touches.first, let handler = onSlideCommit else { return }
-        let p = touch.location(in: nil)   // window coordinates
-        for target in KeyButton.slideTargets {
-            let id = ObjectIdentifier(target)
-            if slidCommitted.contains(id) { continue }
-            // Must be well inside the target, not just grazing its edge.
-            // v0.2: frame from the layout cache, not a fresh conversion
-            // of every target on every move event.
-            let f = (KeyButton.frameCache[id] ?? target.convert(target.bounds, to: nil)).insetBy(dx: 6, dy: 5)
-            if f.contains(p) {
-                slidCommitted.insert(id)
-                handler(target, p)
-            }
-        }
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        super.touchesEnded(touches, with: event)
-        onSlideEnd?()
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        super.touchesCancelled(touches, with: event)
-        onSlideEnd?()
+        // v0.59i: dragging across keys types NOTHING — slide-commit
+        // and glide are gone; MyKeys is tap-only.
     }
 }
 
@@ -164,23 +129,9 @@ class KeyboardViewController: UIInputViewController {
     /// proved the touch-down pending state can point at the wrong key.
     private weak var variantOwner: KeyButton?
     private var variantExpected: String? = nil
-    /// v0.6 (Brian): slide-commit ON/OFF switch (panel). Default ON;
-    /// he wants to A/B it — his suite log had ZERO slide events and his
-    /// full log only 3 in ~2,000 taps, so the test is cheap and clean.
-    private let slidePrefKey = "bk_slide_on_v1"
-    private lazy var slideOn: Bool = settingBool(slidePrefKey, default: true)
-    /// v0.23: slide mode — 0 = off, 1 = letters (the classic drag-typing),
-    /// 2 = words (glide typing: trace the path, the guess lands on lift).
-    private let slideModeKey = "bk_slide_mode_v1"
-    private var slideMode: Int = 1
-    private var glidePath: [Character] = []
-    private var glideCrossings = 0
-    private var glideBaseCount = 0
-    private var glideChips: [String]? = nil
-    private var glideInserted: String? = nil
-    /// v0.25: the trace's raw points (window coords, thinned) — the
-    /// geometric scorer measures distance to them, not key order.
-    private var glidePoints: [CGPoint] = []
+    /// v0.59i: slide/glide typing is GONE (Brian's call, 2026-12-05)
+    /// — the bk_slide_on_v1 / bk_slide_mode_v1 stores are never read
+    /// again; a stale value on the phone is simply ignored.
     /// v0.8 (Brian): his words lived in ONE drawer shared between the
     /// app and the keyboard (App Groups). v0.16 (Brian): that drawer
     /// never existed under SideStore — the unsigned build drops the
@@ -204,10 +155,6 @@ class KeyboardViewController: UIInputViewController {
         prudentEnabled = settingBool(prudentKey, default: false)
         popupEnabled = settingBool(popupKey, default: true)
         suggEnabled = settingBool(suggKey, default: true)
-        slideOn = settingBool(slidePrefKey, default: true)
-        let storedMode = settingInt(slideModeKey, default: -1)
-        slideMode = storedMode >= 0 ? min(2, max(0, storedMode)) : (slideOn ? 2 : 0)
-        slideOn = slideMode != 0
         keyRowH = CGFloat(min(66, max(46, settingInt(keyHKey, default: 56))))
         keyGap = CGFloat(min(6, max(0, settingInt(keyGapKey, default: 0))))
         bordersOn = settingBool(bordersKey, default: true)
@@ -227,8 +174,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.58i"
-    private let versionMarker = "MyKeys v0.58i Diario"
+    private let appVersionShort = "v0.59i"
+    private let versionMarker = "MyKeys v0.59i Tap"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -281,7 +228,6 @@ class KeyboardViewController: UIInputViewController {
     private var editorOpen = false
     // Staged editor values: nothing persists until he taps Listo.
     private var edPrudent = false, edPopup = true, edSugg = true
-    private var edSlideMode = 2
     private var edH: CGFloat = 56, edGap: CGFloat = 0, edBorders = true
     private var edFont: CGFloat = 22, edTheme = "auto", edHaptic = 2
     private var edEnter = false   // v0.26: staged Enter-key option
@@ -307,10 +253,10 @@ class KeyboardViewController: UIInputViewController {
         if let v = UserDefaults.standard.object(forKey: key) as? Int { return v }
         return def
     }
-    /// All keys a finger may slide-commit into on the current page.
-    /// Exactly the typing keys — function keys are never in this list,
-    /// which is also what makes the proximity rescue safe.
-    private var slideKeys: [KeyButton] = []
+    /// All typing keys on the current page. Function keys are never
+    /// in this list, which is what makes the proximity rescue safe
+    /// (a rescued touch can only ever type a letter or space).
+    private var typingKeys: [KeyButton] = []
     /// When the last single space was typed, for double-space → ". ".
     private var lastSpaceAt: Date?
     /// v0.58i (diagnostics, spec §2.5): the correction
@@ -320,9 +266,6 @@ class KeyboardViewController: UIInputViewController {
     private var diarySessionID: Int = 0
     private var diaryLastAt: Date? = nil
     private var popupLabel: UILabel?
-    /// V1.7 proximity rescue: touches that began in a dead gap, tracked
-    /// per touch with the keys they have already committed.
-    private var rescuedTouches: [ObjectIdentifier: Set<ObjectIdentifier>] = [:]
 
     /// v0.2 speed diet: the current word, tracked LOCALLY from our own
     /// inserts and deletes. Reading textDocumentProxy on every keystroke
@@ -473,7 +416,7 @@ class KeyboardViewController: UIInputViewController {
               let dead = UserDefaults(suiteName: KeyboardViewController.appGroupID)
         else { return }
         let keys = [personalKey, learnedKey, bigramKey, langKey,
-                    prudentKey, popupKey, suggKey, slidePrefKey,
+                    prudentKey, popupKey, suggKey,
                     keyHKey, keyGapKey, bordersKey, logOnKey,
                     "bk_emoji_counts_v1", "bk_emoji_recents_v1"]
         for k in keys {
@@ -587,8 +530,8 @@ class KeyboardViewController: UIInputViewController {
         // accident and it eats half the screen. The pan must START
         // above the bottom row (space lives there: flick = Enter,
         // long-press = trackpad) and travel mostly straight down.
-        // cancelsTouchesInView = false, so typing and slide are
-        // never stolen. The hide itself is
+        // cancelsTouchesInView = false, so typing is never
+        // stolen. The hide itself is
         // UIInputViewController.dismissKeyboard() — the first
         // v0.30i build FAILED because UIApplication.shared is
         // NS_EXTENSION_UNAVAILABLE inside extensions.
@@ -705,9 +648,9 @@ class KeyboardViewController: UIInputViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // v0.2: cache the slide/rescue key frames at layout time instead
-        // of converting ~30 frames on every touchesMoved event.
-        for key in slideKeys where key.window != nil {
+        // v0.2: cache the typing keys' frames at layout time instead
+        // of converting ~30 frames on every rescue lookup.
+        for key in typingKeys where key.window != nil {
             KeyButton.frameCache[ObjectIdentifier(key)] = key.convert(key.bounds, to: nil)
         }
     }
@@ -758,7 +701,7 @@ class KeyboardViewController: UIInputViewController {
     // both failed. The editor pages are never cached (stateful, rare).
     private struct CachedPage {
         var views: [UIView]
-        var slideKeys: [KeyButton]
+        var typingKeys: [KeyButton]
         var letterButtons: [KeyButton]
         var shiftButton: KeyButton?
         var height: CGFloat
@@ -784,7 +727,7 @@ class KeyboardViewController: UIInputViewController {
         if arranged.count > prefix, let m = shownModePage, !suppressNextCacheSave {
             let content = Array(arranged[prefix...])
             pageCache[m] = CachedPage(views: content,
-                                      slideKeys: slideKeys,
+                                      typingKeys: typingKeys,
                                       letterButtons: letterButtons,
                                       shiftButton: shiftButton,
                                       height: heightConstraint.constant)
@@ -803,7 +746,7 @@ class KeyboardViewController: UIInputViewController {
 
     private func buildKeyboardNow() {
         detachAll()
-        slideKeys = []
+        typingKeys = []
         pendingVariantKey = nil
         pendingBaseChar = nil
         // v0.4 (Brian): coming back to the letters after "? ", "! " or
@@ -843,7 +786,7 @@ class KeyboardViewController: UIInputViewController {
             buildEditor()
         } else if let cached = pageCache[mode], !(mode == .emoji && emojiStale) {
             // v0.15: reattach the cached page — no rebuild at all.
-            slideKeys = cached.slideKeys
+            typingKeys = cached.typingKeys
             letterButtons = cached.letterButtons
             shiftButton = cached.shiftButton
             for v in cached.views { mainStack.addArrangedSubview(v) }
@@ -860,12 +803,6 @@ class KeyboardViewController: UIInputViewController {
             }
             shownModePage = mode
         }
-        // V1.8: space is NOT a slide target anymore. V1.7 data showed a
-        // space sneaking in before commas and question marks — his drag
-        // toward the punctuation clipped the space bar on the way past.
-        // Space still commits on direct touch (and via proximity rescue,
-        // which reads slideKeys, not slideTargets).
-        KeyButton.slideTargets = slideKeys.filter { !$0.isSpaceKey }
         updateSuggestions()
     }
 
@@ -971,12 +908,7 @@ class KeyboardViewController: UIInputViewController {
         // so touchUpInside never fired. Fast keyboards commit on contact.
         b.addTarget(self, action: #selector(letterTouchedDown(_:)), for: .touchDown)
         b.addTarget(self, action: #selector(keyTouchedDown(_:)), for: .touchDown)
-        // This key can also be typed by dragging into it (V1.6).
-        b.slideEnabled = true
-        b.onSlideCommit = { [weak self] target, pt in self?.slideCommit(target, windowPoint: pt, via: "slide") }
-        b.onSlideEnd = { [weak self] in self?.slideEnded() }
-        b.onGlidePoint = { [weak self] pt in self?.recordGlidePoint(pt) }
-        slideKeys.append(b)
+        typingKeys.append(b)
         if !variants.isEmpty { addLongPress(to: b) }
         return b
     }
@@ -1410,10 +1342,7 @@ class KeyboardViewController: UIInputViewController {
         spaceLP.minimumPressDuration = 0.4
         space.addGestureRecognizer(spaceLP)
         space.accessibilityLabel = "SPACE"
-        // Dragging into space also types a space (V1.6).
-        space.slideEnabled = true
-        space.onSlideCommit = { [weak self] target, pt in self?.slideCommit(target, windowPoint: pt, via: "slide") }
-        slideKeys.append(space)
+        typingKeys.append(space)
         // v0.5 (Brian): flick down on the bar = Enter.
         space.onFlickDown = { [weak self] in self?.spaceFlickedToEnter() }
         addFlickHint(to: space)   // v0.6: the hint finally ships
@@ -2455,7 +2384,7 @@ class KeyboardViewController: UIInputViewController {
 
     /// Design §1: the counting point. Called from
     /// chipTapped's generic branch ONLY (the emoji slot,
-    /// emoji search, undo and glide branches all return
+    /// emoji search and undo branches all return
     /// before it), before the typed form is deleted.
     /// Fold-equal taps (accent choices — the tilde
     /// system's jurisdiction — and the tap-to-save chip),
@@ -3993,61 +3922,55 @@ class KeyboardViewController: UIInputViewController {
             }
             return
         }
-        if let g = glideChips, glideInserted != nil {
-            currentSuggestions = Array(g.prefix(8))
-            editSuffix = ""
-            tapWord = nil   // v0.51i: T4 — the glide offer owns the bar
+        // v0.31i (Brian's screenshot, 2026-11-24): the mirror
+        // localWord is kept by blind append/removeLast and can
+        // desync from the document when he goes back into a
+        // word (his chips were computed for "q" while the field
+        // clearly held "porq"). From now on the DOCUMENT is the
+        // truth at compute time, whatever path led here; a SUGG
+        // log line marks every resync so his touch log shows
+        // exactly what the keyboard saw.
+        let proxyWord = currentWord()
+        if proxyWord != localWord {
+            if logEnabled { logEvent(k: "SUGG", m: "resync \(localWord)->\(proxyWord) suf=\(wordSuffix())", viewPoint: .zero, frame: nil) }
+            localWord = proxyWord
+        }
+        // v0.30i (Brian): cursor INSIDE a word (he went back to
+        // fix it) — judge the WHOLE word, letters after the
+        // cursor included, not just the fresh prefix he is
+        // retyping. And every offer wears the typed case.
+        editSuffix = wordSuffix()
+        if let tw = tapWordCandidate() {
+            // v0.51i (Corrector Lab Phase 5): TAP-WORD
+            // mode — this refresh came from a cursor move
+            // onto a finished word, so the bar holds that
+            // word's ALTERNATIVES (tapAlternatives), not
+            // the typing pool. The surfaces are final as
+            // computed: no typedCaseForm re-case, and no
+            // undo or verbatim prepends — the undo offer
+            // and this mode are mutually exclusive by
+            // construction, and seat 0 IS the word itself.
+            tapWord = tw.word
+            tapFromSelection = tw.fromSelection
+            currentSuggestions = tapAlternatives(for: tw.word)
         } else {
-            // v0.31i (Brian's screenshot, 2026-11-24): the mirror
-            // localWord is kept by blind append/removeLast and can
-            // desync from the document when he goes back into a
-            // word (his chips were computed for "q" while the field
-            // clearly held "porq"). From now on the DOCUMENT is the
-            // truth at compute time, whatever path led here; a SUGG
-            // log line marks every resync so his touch log shows
-            // exactly what the keyboard saw.
-            let proxyWord = currentWord()
-            if proxyWord != localWord {
-                if logEnabled { logEvent(k: "SUGG", m: "resync \(localWord)->\(proxyWord) suf=\(wordSuffix())", viewPoint: .zero, frame: nil) }
-                localWord = proxyWord
+            tapWord = nil
+            tapFromSelection = false
+            let target = editSuffix.isEmpty ? localWord : localWord + editSuffix
+            currentSuggestions = computeSuggestions(for: target).map { typedCaseForm($0) }
+            if let u = undoOffer {
+                currentSuggestions = Array(([u.original] + currentSuggestions).prefix(8))
             }
-            // v0.30i (Brian): cursor INSIDE a word (he went back to
-            // fix it) — judge the WHOLE word, letters after the
-            // cursor included, not just the fresh prefix he is
-            // retyping. And every offer wears the typed case.
-            editSuffix = wordSuffix()
-            if let tw = tapWordCandidate() {
-                // v0.51i (Corrector Lab Phase 5): TAP-WORD
-                // mode — this refresh came from a cursor move
-                // onto a finished word, so the bar holds that
-                // word's ALTERNATIVES (tapAlternatives), not
-                // the typing pool. The surfaces are final as
-                // computed: no typedCaseForm re-case, and no
-                // undo or verbatim prepends — the undo offer
-                // and this mode are mutually exclusive by
-                // construction, and seat 0 IS the word itself.
-                tapWord = tw.word
-                tapFromSelection = tw.fromSelection
-                currentSuggestions = tapAlternatives(for: tw.word)
-            } else {
-                tapWord = nil
-                tapFromSelection = false
-                let target = editSuffix.isEmpty ? localWord : localWord + editSuffix
-                currentSuggestions = computeSuggestions(for: target).map { typedCaseForm($0) }
-                if let u = undoOffer {
-                    currentSuggestions = Array(([u.original] + currentSuggestions).prefix(8))
-                }
-                // v0.38i (Brian): his own word ALWAYS has the first
-                // seat. "rumir" got eight near-words and no quoted
-                // chip to save it with, because the verbatim word
-                // only reached the bar when some source happened to
-                // offer it (Ogawamachi was luck). Now an unknown
-                // typed word leads the bar — in quotes, via the
-                // saveable rendering — and tapping it saves it.
-                if target.count >= 2, !isKnownWord(target),
-                   !currentSuggestions.contains(where: { fold($0) == fold(target) }) {
-                    currentSuggestions = Array(([target] + currentSuggestions).prefix(8))
-                }
+            // v0.38i (Brian): his own word ALWAYS has the first
+            // seat. "rumir" got eight near-words and no quoted
+            // chip to save it with, because the verbatim word
+            // only reached the bar when some source happened to
+            // offer it (Ogawamachi was luck). Now an unknown
+            // typed word leads the bar — in quotes, via the
+            // saveable rendering — and tapping it saves it.
+            if target.count >= 2, !isKnownWord(target),
+               !currentSuggestions.contains(where: { fold($0) == fold(target) }) {
+                currentSuggestions = Array(([target] + currentSuggestions).prefix(8))
             }
         }
         // v0.37i: the saveable typed word wears quotes, like the
@@ -4058,7 +3981,7 @@ class KeyboardViewController: UIInputViewController {
         // mirror — the shipped rule, aimed at the word he
         // is looking at.
         let saveTarget = tapWord ?? (localWord + editSuffix)
-        let saveableIdx = (glideInserted == nil && undoOffer == nil && !saveTarget.isEmpty)
+        let saveableIdx = (undoOffer == nil && !saveTarget.isEmpty)
             ? currentSuggestions.firstIndex { isSaveable($0, typed: saveTarget) } : nil
         for (i, chip) in chips.enumerated() {
             if i < currentSuggestions.count {
@@ -4127,33 +4050,6 @@ class KeyboardViewController: UIInputViewController {
             }
             textDocumentProxy.insertText(offer.emoji)
             recordEmojiUse(offer.emoji)
-            updateSuggestions()
-            return
-        }
-        // v0.23: a chip tap right after a glide replaces the guessed
-        // word (and its trailing space) with the chosen candidate.
-        if let inserted = glideInserted, let g = glideChips, i < g.count {
-            for _ in 0..<(inserted.count + 1) { textDocumentProxy.deleteBackward() }
-            var word = g[i]
-            if shift != .off {
-                word = word.prefix(1).uppercased() + word.dropFirst()
-                if shift == .once { shift = .off; applyShiftVisuals() }
-            }
-            textDocumentProxy.insertText(word)
-            learn(word)
-            noteCompleted(word)
-            // v0.58i (diagnostics, spec §2.4 H3): the glide
-            // completion counts as typed; if he re-picked a
-            // DIFFERENT candidate, that is his hand
-            // correction — a C line beside the completion.
-            diaryComplete(typed: inserted, final: inserted, kind: .none)
-            if g[i] != inserted {
-                diaryAct("C \(diaryForm(inserted))>\(diaryForm(g[i]))")
-            }
-            textDocumentProxy.insertText(" ")
-            lastSpaceAt = Date()   // v0.30i: same double-space courtesy as a word chip
-            glideInserted = word
-            autoShiftIfNeeded()
             updateSuggestions()
             return
         }
@@ -4299,8 +4195,8 @@ class KeyboardViewController: UIInputViewController {
         let diaryChosen = currentSuggestions[i]
         // v0.47i (pair memory): count this correction tap
         // NOW, while the typed form is still intact — the
-        // branches above (emoji search, emoji slot, glide,
-        // undo) all returned earlier, so only genuine word
+        // branches above (emoji search, emoji slot, undo)
+        // all returned earlier, so only genuine word
         // chips reach this point (design §1).
         notePairTap(typed: localWord + editSuffix, chosen: currentSuggestions[i])
         var savedWord: String? = nil
@@ -4417,9 +4313,9 @@ class KeyboardViewController: UIInputViewController {
     /// cursor, and no other bar tenant: the undo offer
     /// (checked here; mutually exclusive with this mode
     /// by construction, since it needs localWord and
-    /// editSuffix empty), the glide offer and the emoji
-    /// search (both excluded by updateSuggestions'
-    /// branch order before this is ever called).
+    /// editSuffix empty) and the emoji search (excluded
+    /// by updateSuggestions' branch order before this is
+    /// ever called).
     private func tapWordCandidate() -> (word: String, fromSelection: Bool)? {
         if undoOffer != nil { return nil }   // T4
         if let sel = textDocumentProxy.selectedText, tapIsLetterRun(sel) {
@@ -4763,8 +4659,8 @@ class KeyboardViewController: UIInputViewController {
     //
     // Five versions of guessing his thumb drift were enough: MEASURE it.
     // When recording is ON (his switch, default OFF), every commit is
-    // logged as one JSON line: epoch-ms, key, method (tap / slide /
-    // rescue / rslide / down-fn / miss), the touch point and the key's
+    // logged as one JSON line: epoch-ms, key, method (tap /
+    // rescue / down-fn / miss), the touch point and the key's
     // frame, in keyboard-view points. The log lives in the extension's
     // own container (the app cannot read it — App Groups wall), so it
     // leaves the phone only when Brian taps "Copiar log" in the panel
@@ -4796,7 +4692,7 @@ class KeyboardViewController: UIInputViewController {
 
     private func touchDownObserved(_ key: KeyButton, windowPoint: CGPoint) {
         guard logEnabled else { return }
-        let isTyping = slideKeys.contains { $0 === key }
+        let isTyping = typingKeys.contains { $0 === key }
         logEvent(k: keyLabel(key), m: isTyping ? "tap" : "down-fn",
                  viewPoint: view.convert(windowPoint, from: nil),
                  frame: key.convert(key.bounds, to: view))
@@ -4929,13 +4825,6 @@ class KeyboardViewController: UIInputViewController {
         showLogPanel()
     }
 
-    @objc private func slideToggleTapped() {
-        slideOn.toggle()
-        UserDefaults.standard.set(slideOn, forKey: slidePrefKey)
-        if logEnabled { logEvent(k: "CFG", m: slideOn ? "slide-on" : "slide-off", viewPoint: .zero, frame: nil) }
-        showLogPanel()
-    }
-
     @objc private func suggToggleTapped() {
         suggEnabled.toggle()
         UserDefaults.standard.set(suggEnabled, forKey: suggKey)
@@ -4961,7 +4850,7 @@ class KeyboardViewController: UIInputViewController {
 
     @objc private func editorTapped() {
         edPrudent = prudentEnabled; edPopup = popupEnabled
-        edSugg = suggEnabled; edSlideMode = slideMode
+        edSugg = suggEnabled
         edH = keyRowH; edGap = keyGap; edBorders = bordersOn
         edEnter = enterKeyOn
         edDismiss = dismissMode
@@ -5024,7 +4913,6 @@ class KeyboardViewController: UIInputViewController {
         let sw2 = editorRow(40)
         sw2.distribution = .fillEqually
         sw2.addArrangedSubview(editorPill("Suggestions", on: edSugg, action: #selector(edToggleSugg)))
-        sw2.addArrangedSubview(editorCyclePill("Slide: \(slideModeLabel(edSlideMode))", action: #selector(edCycleSlide)))
 
         let sH = editorRow(44)
         let lH = editorLabel("Key size")
@@ -5207,11 +5095,6 @@ class KeyboardViewController: UIInputViewController {
     @objc private func edTogglePrudent() { edPrudent.toggle(); buildKeyboard() }
     @objc private func edTogglePopup() { edPopup.toggle(); buildKeyboard() }
     @objc private func edToggleSugg() { edSugg.toggle(); buildKeyboard() }
-    @objc private func edCycleSlide() { edSlideMode = (edSlideMode + 1) % 3; buildKeyboard() }
-
-    private func slideModeLabel(_ m: Int) -> String {
-        m == 2 ? "Words" : m == 1 ? "Letters" : "Off"
-    }
     @objc private func edToggleBorders() { edBorders.toggle(); buildKeyboard() }
     @objc private func edToggleEnter() { edEnter.toggle(); buildKeyboard() }
     private func dismissLabel(_ m: Int) -> String {
@@ -5246,7 +5129,7 @@ class KeyboardViewController: UIInputViewController {
 
     @objc private func editorDoneTapped() {
         prudentEnabled = edPrudent; popupEnabled = edPopup
-        suggEnabled = edSugg; slideMode = edSlideMode; slideOn = edSlideMode != 0
+        suggEnabled = edSugg
         keyRowH = edH; keyGap = edGap; bordersOn = edBorders
         keyFont = edFont; themeName = edTheme; spaceHaptic = edHaptic
         chipFont = edChipFont
@@ -5256,12 +5139,8 @@ class KeyboardViewController: UIInputViewController {
         wordStore.set(edLang, forKey: langKey)
         UserDefaults.standard.set(edLang, forKey: langKey)
         for c in chips { c.titleLabel?.font = .systemFont(ofSize: chipFont, weight: .medium) }
-        wordStore.set(edSlideMode, forKey: slideModeKey)
-        UserDefaults.standard.set(edSlideMode, forKey: slideModeKey)
         wordStore.set(edDismiss, forKey: dismissKey)
         UserDefaults.standard.set(edDismiss, forKey: dismissKey)
-        wordStore.set(edSlideMode != 0, forKey: slidePrefKey)
-        UserDefaults.standard.set(edSlideMode != 0, forKey: slidePrefKey)
         // Saved in BOTH of the keyboard's own stores, like the language
         // flip: the keyboard always reads its own last word (v0.11).
         for (key, val) in [(prudentKey, edPrudent), (popupKey, edPopup),
@@ -5431,7 +5310,7 @@ class KeyboardViewController: UIInputViewController {
 
     /// Standalone diary acts (spec §2.4 H3–H6): an undo
     /// (U), a deliberate save (S), a tap-word keep (K),
-    /// a glide re-pick (C). They never pace the typing
+    /// a chip correction (C). They never pace the typing
     /// clock — only completions touch diaryLastAt.
     private func diaryAct(_ line: String, undo: Bool = false, save: Bool = false) {
         diaryRollIfNeeded(now: Date())
@@ -5780,11 +5659,13 @@ class KeyboardViewController: UIInputViewController {
     //
     // Buttons only hear touches that BEGIN on them. A wide thumb landing
     // in the 6pt gap between keys began on NO button, and the whole touch
-    // (including its slide) was lost — the likely source of the dropped
-    // letters that survived touch-down commit. Touches that begin on a
-    // non-button view bubble up the responder chain to here; we assign
-    // them to the nearest TYPING key (slideKeys — function keys are not
-    // in that list, so a rescued touch can never delete or hit return).
+    // was lost — the likely source of the dropped letters that survived
+    // touch-down commit. Touches that begin on a non-button view bubble
+    // up the responder chain to here; we assign them to the nearest
+    // TYPING key (typingKeys — function keys are not in that list, so a
+    // rescued touch can never delete or hit return). v0.59i: the rescue
+    // assigns the touch-down only — a rescued touch that then drags
+    // types nothing more (slide typing is gone).
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesBegan(touches, with: event)
@@ -5797,7 +5678,7 @@ class KeyboardViewController: UIInputViewController {
                suggestionBar.convert(suggestionBar.bounds, to: nil).contains(p) { continue }
             if variantStrip != nil, !variantStrip.isHidden, variantStrip.window != nil,
                variantStrip.convert(variantStrip.bounds, to: nil).contains(p) { continue }
-            guard let key = nearestTypingKey(to: p, strict: false) else {
+            guard let key = nearestTypingKey(to: p) else {
                 // A gap touch no typing key claimed: log the miss (only
                 // below the suggestion bar — brushes on the bar are noise).
                 if logEnabled, p.y > suggestionBar.convert(suggestionBar.bounds, to: nil).maxY {
@@ -5805,52 +5686,24 @@ class KeyboardViewController: UIInputViewController {
                 }
                 continue
             }
-            rescuedTouches[ObjectIdentifier(touch)] = [ObjectIdentifier(key)]
-            slideCommit(key, windowPoint: p, via: "rescue")
+            rescueCommit(key, windowPoint: p)
         }
     }
 
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        super.touchesMoved(touches, with: event)
-        for touch in touches {
-            let id = ObjectIdentifier(touch)
-            guard var done = rescuedTouches[id] else { continue }
-            let p = touch.location(in: nil)
-            guard let key = nearestTypingKey(to: p, strict: true),
-                  !done.contains(ObjectIdentifier(key)) else { continue }
-            done.insert(ObjectIdentifier(key))
-            rescuedTouches[id] = done
-            slideCommit(key, windowPoint: p, via: "rslide")
-        }
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        super.touchesEnded(touches, with: event)
-        for touch in touches { rescuedTouches.removeValue(forKey: ObjectIdentifier(touch)) }
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        super.touchesCancelled(touches, with: event)
-        for touch in touches { rescuedTouches.removeValue(forKey: ObjectIdentifier(touch)) }
-    }
-
-    /// strict=false (touch began): a key whose slightly-expanded frame
-    /// holds the point wins; otherwise the nearest key centre within
-    /// 36pt. strict=true (sliding): the point must be well inside the key.
-    private func nearestTypingKey(to p: CGPoint, strict: Bool) -> KeyButton? {
+    /// A key whose slightly-expanded frame holds the point
+    /// wins; otherwise the nearest key centre within 36pt.
+    private func nearestTypingKey(to p: CGPoint) -> KeyButton? {
         var best: KeyButton?
         var bestDist = CGFloat.greatestFiniteMagnitude
-        for key in slideKeys where key.window != nil {
+        for key in typingKeys where key.window != nil {
             let f = KeyButton.frameCache[ObjectIdentifier(key)] ?? key.convert(key.bounds, to: nil)
-            if strict {
-                if f.insetBy(dx: 6, dy: 5).contains(p) { return key }
-            } else if f.insetBy(dx: -5, dy: -3).contains(p) {
+            if f.insetBy(dx: -5, dy: -3).contains(p) {
                 let d = hypot(f.midX - p.x, f.midY - p.y)
                 if d < bestDist { bestDist = d; best = key }
             }
         }
-        if strict || best != nil { return best }
-        for key in slideKeys where key.window != nil {
+        if best != nil { return best }
+        for key in typingKeys where key.window != nil {
             let f = KeyButton.frameCache[ObjectIdentifier(key)] ?? key.convert(key.bounds, to: nil)
             let d = hypot(f.midX - p.x, f.midY - p.y)
             if d < bestDist { bestDist = d; best = key }
@@ -5928,7 +5781,6 @@ class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func letterTouchedDown(_ sender: KeyButton) {
-        glideChips = nil; glideInserted = nil
         guard let label = sender.accessibilityLabel ?? sender.title(for: .normal) else { return }
         if emojiSearchOn {
             emojiQuery += label
@@ -5941,28 +5793,16 @@ class KeyboardViewController: UIInputViewController {
         showPopup(for: sender)
     }
 
-    /// A drag (or a rescued gap touch) entered this key — type it as if
-    /// tapped. Only typing keys are ever passed here.
-    private func slideCommit(_ target: KeyButton, windowPoint: CGPoint, via: String) {
-        guard slideOn else { return }   // v0.6: Brian's A/B switch (panel)
+    /// A rescued gap touch (V1.7) was assigned this key — type
+    /// it as if tapped. Only typing keys are ever passed here.
+    /// v0.59i: this is slideCommit's surviving core — its drag
+    /// paths (slide-letters mode and the glide branch) are
+    /// deleted; the proximity rescue is a TAP feature, so it
+    /// stays, always on, with no setting.
+    private func rescueCommit(_ target: KeyButton, windowPoint: CGPoint) {
         guard variantStrip == nil || variantStrip.isHidden else { return }
-        // v0.23 glide typing: in Words mode a drag does NOT type — it
-        // traces the word's path; the guess lands when the finger lifts.
-        if slideMode == 2, via == "slide", !target.isSpaceKey,
-           let raw = target.accessibilityLabel ?? target.title(for: .normal),
-           let ch = fold(raw).first, ch.isLetter {
-            if glidePath.isEmpty {
-                glidePath = Array(fold(localWord))
-                glideBaseCount = localWord.count
-                glideCrossings = 0
-            }
-            if glidePath.last != ch { glidePath.append(ch) }
-            glideCrossings += 1
-            keyTouchedDown(target)
-            return
-        }
         if logEnabled {
-            logEvent(k: keyLabel(target), m: via,
+            logEvent(k: keyLabel(target), m: "rescue",
                      viewPoint: view.convert(windowPoint, from: nil),
                      frame: target.convert(target.bounds, to: view))
         }
@@ -5975,277 +5815,6 @@ class KeyboardViewController: UIInputViewController {
             pendingBaseChar = localWord.last.map { String($0) }
             showPopup(for: target)
         }
-    }
-
-    /// v0.25: collect the trace's raw points while gliding (thinned
-    /// to ~6pt spacing so the scorer stays fast).
-    private func recordGlidePoint(_ pt: CGPoint) {
-        guard slideMode == 2 else { return }
-        if let last = glidePoints.last, hypot(pt.x - last.x, pt.y - last.y) < 6 { return }
-        if glidePoints.count < 400 { glidePoints.append(pt) }
-    }
-
-    /// v0.23: the finger lifted. In Words mode, if the drag really
-    /// crossed keys, turn the traced path into a word.
-    private func slideEnded() {
-        let path = glidePath
-        let crossings = glideCrossings
-        let base = glideBaseCount
-        let pts = glidePoints
-        glidePath = []; glideCrossings = 0; glideBaseCount = 0; glidePoints = []
-        if emojiSearchOn { return }   // v0.35i: no gliding into a search
-        tapCursorMoved = false   // v0.51i (T1): a glide commit is a keystroke
-        guard slideMode == 2 else { return }
-        guard variantStrip == nil || variantStrip.isHidden else { return }
-        guard crossings >= 1, path.count >= 2 else { return }
-        let cands = glideCandidates(path: path, points: pts)
-        // v0.24: every real trace goes to the touch log with its
-        // outcome, so a bad glide is data, not a mystery.
-        if logEnabled {
-            logEvent(k: "GLIDE", m: "\(String(path))>\(cands.first ?? "∅")",
-                     viewPoint: .zero, frame: nil)
-        }
-        guard let best = cands.first else {
-            // v0.24 fallback: no guess — type the letters he traced
-            // (what Letters mode would have written) instead of
-            // leaving him with the single touch-down letter.
-            if path.count > base {
-                for ch in path[base...] { insertTextSmart(String(ch)) }
-                updateSuggestions()
-            }
-            return
-        }
-        for _ in 0..<base { textDocumentProxy.deleteBackward() }
-        localWord = ""
-        var word = best
-        if shift != .off {
-            word = word.prefix(1).uppercased() + word.dropFirst()
-            if shift == .once { shift = .off; applyShiftVisuals() }
-        }
-        textDocumentProxy.insertText(word)
-        learn(word)
-        noteCompleted(word)
-        textDocumentProxy.insertText(" ")
-        glideInserted = word
-        glideChips = cands
-        autoShiftIfNeeded()
-        updateSuggestions()
-    }
-
-    /// v0.28i glide — the OTHER PLAN (Brian's call, 2026-11-19,
-    /// after the geometric scorer also failed his traces):
-    /// FlorisBoard's StatisticalGlideTypingClassifier, ported
-    /// faithfully from their Apache-2.0 Kotlin (itself from
-    /// AnySoftKeyboard). The user trace and each candidate word's
-    /// IDEAL gesture (a polyline through the word's key centres)
-    /// are both resampled to 200 points; two Gaussians score the
-    /// match — SHAPE (bounding-box-normalized, std 22.08) and
-    /// LOCATION (raw Manhattan, std 0.5109 x key radius) — and
-    /// word frequency multiplies in. Candidates are pruned by
-    /// (first, last) key buckets (2 closest keys at each end) and
-    /// by ideal-gesture length (8.42 x radius). Double letters get
-    /// a second ideal gesture with a little LOOP around the key,
-    /// so "pool" and "poll" can be told apart. Scores are computed
-    /// in log space (same ranking, no underflow). His bigram
-    /// context stays on top as a small bonus.
-    private func glideCandidates(path: [Character], points: [CGPoint]) -> [String] {
-        guard points.count >= 2 else { return [] }
-        // Key centres + size, in window coordinates (same as points).
-        var centres: [Character: CGPoint] = [:]
-        var keyW = 0.0, keyH = 0.0
-        for b in KeyButton.slideTargets {
-            guard let raw = b.accessibilityLabel ?? b.title(for: .normal),
-                  let ch = fold(raw).first else { continue }
-            let f = KeyButton.frameCache[ObjectIdentifier(b)] ?? b.convert(b.bounds, to: nil)
-            centres[ch] = CGPoint(x: f.midX, y: f.midY)
-            if keyW == 0 { keyW = Double(f.width); keyH = Double(f.height) }
-        }
-        guard centres.count >= 20, keyW > 0 else { return [] }
-        let radius = min(keyW, keyH)
-        // FlorisBoard thins gesture points: a new point must be at
-        // least keyWidth/4 away from the last kept one.
-        let thinSq = (keyW / 4) * (keyW / 4)
-        var trace: [CGPoint] = []
-        for pt in points {
-            if let last = trace.last {
-                let dx = Double(pt.x - last.x), dy = Double(pt.y - last.y)
-                if dx * dx + dy * dy <= thinSq { continue }
-            }
-            trace.append(pt)
-        }
-        guard trace.count >= 2 else { return [] }
-        let userResampled = glideResample(trace, 200)
-        let userNorm = glideNormalize(userResampled)
-        let userLength = glideLength(trace)
-        // Prune by extremities: the 2 closest keys to each end.
-        func closest2(_ pt: CGPoint) -> [Character] {
-            centres.sorted { a, b in
-                hypot(pt.x - a.value.x, pt.y - a.value.y)
-                    < hypot(pt.x - b.value.x, pt.y - b.value.y)
-            }.prefix(2).map { $0.key }
-        }
-        let startKeys = closest2(trace.first!)
-        let endKeys = closest2(trace.last!)
-        let prevFollowers: [String: Int]? = lastCompletedWord.flatMap { bigrams[$0.lowercased()] }
-        var best: [String: (word: String, score: Double)] = [:]
-        func consider(_ surface: String, foldedForm: String, freqProb: Double) {
-            guard foldedForm.count >= 2 else { return }
-            // Ideal gestures: plain + loop variant for double letters.
-            var plain: [CGPoint] = []
-            var loops: [CGPoint] = []
-            var hasLoops = false
-            var prev: Character? = nil
-            for ch in foldedForm {
-                guard let c = centres[ch] else { continue }
-                plain.append(c)
-                if prev == ch {
-                    hasLoops = true
-                    let dx = CGFloat(keyW / 4), dy = CGFloat(keyH / 4)
-                    loops.append(CGPoint(x: c.x + dx, y: c.y + dy))
-                    loops.append(CGPoint(x: c.x + dx, y: c.y - dy))
-                    loops.append(CGPoint(x: c.x - dx, y: c.y - dy))
-                    loops.append(CGPoint(x: c.x - dx, y: c.y + dy))
-                } else {
-                    loops.append(c)
-                }
-                prev = ch
-            }
-            guard plain.count >= 2 else { return }
-            // Length pruning (FlorisBoard: 8.42 x radius).
-            if abs(userLength - glideLength(plain)) >= 8.42 * radius { return }
-            var score = -Double.greatestFiniteMagnitude
-            let variants = hasLoops ? [plain, loops] : [plain]
-            for v in variants {
-                let rs = glideResample(v, 200)
-                let shape = glideShapeDistance(glideNormalize(rs), userNorm)
-                let loc = glideLocationDistance(rs, userResampled)
-                let s = glideLogGauss(shape, 22.08)
-                    + glideLogGauss(loc, 0.5109 * radius)
-                    + log(max(freqProb, 0.0005))
-                if s > score { score = s }
-            }
-            if let fol = prevFollowers,
-               let c = fol[surface] ?? fol[surface.lowercased()] {
-                score += min(1.5, Double(c) * 0.3)
-            }
-            if score > (best[foldedForm]?.score ?? -Double.greatestFiniteMagnitude) {
-                best[foldedForm] = (surface, score)
-            }
-        }
-        // Candidate pool from the (first, last) buckets.
-        let listSpecs: [([String], [String], String)] = lang == "en"
-            ? [(WordLists.en, foldedEN, "en")]
-            : lang == "bi" ? [(WordLists.es, foldedES, "es"), (WordLists.en, foldedEN, "en")]
-            : [(WordLists.es, foldedES, "es")]
-        for (words, folded, code) in listSpecs {
-            let pairs = glidePairs(for: code, folded: folded)
-            var idxs = Set<Int>()
-            for s in startKeys { for e in endKeys {
-                if let b = pairs["\(s)\(e)"] { idxs.formUnion(b) }
-            } }
-            let total = Double(words.count)
-            for i in idxs {
-                consider(words[i], foldedForm: folded[i],
-                         freqProb: (total - Double(i)) / total)
-            }
-        }
-        for w in personal { consider(w, foldedForm: fold(w), freqProb: 0.999) }
-        for (w, _) in learned { consider(w, foldedForm: fold(w), freqProb: 0.99) }
-        return best.values.sorted { $0.score > $1.score }.prefix(8).map { $0.word }
-    }
-
-    /// v0.28i: per-language (first, last) folded-letter buckets —
-    /// the FlorisBoard pruner's word tree. Built once, lazily.
-    private var pairCacheES: [String: [Int]]? = nil
-    private var pairCacheEN: [String: [Int]]? = nil
-    private func glidePairs(for code: String, folded: [String]) -> [String: [Int]] {
-        if code == "en", let p = pairCacheEN { return p }
-        if code == "es", let p = pairCacheES { return p }
-        var pairs: [String: [Int]] = [:]
-        for (i, w) in folded.enumerated() {
-            guard let f = w.first, let l = w.last else { continue }
-            pairs["\(f)\(l)", default: []].append(i)
-        }
-        if code == "en" { pairCacheEN = pairs } else { pairCacheES = pairs }
-        return pairs
-    }
-
-    /// Resample a polyline to exactly n points, evenly by arc length.
-    private func glideResample(_ pts: [CGPoint], _ n: Int) -> [CGPoint] {
-        guard pts.count >= 2 else { return pts }
-        let total = glideLength(pts)
-        guard total > 0 else { return Array(repeating: pts[0], count: n) }
-        let step = total / Double(n - 1)
-        var out: [CGPoint] = [pts[0]]
-        var prev = pts[0]
-        var acc = 0.0
-        var i = 1
-        while i < pts.count && out.count < n {
-            let cur = pts[i]
-            let d = Double(hypot(cur.x - prev.x, cur.y - prev.y))
-            if acc + d >= step, d > 0 {
-                let t = CGFloat((step - acc) / d)
-                let np = CGPoint(x: prev.x + t * (cur.x - prev.x),
-                                 y: prev.y + t * (cur.y - prev.y))
-                out.append(np)
-                prev = np
-                acc = 0
-            } else {
-                acc += d
-                prev = cur
-                i += 1
-            }
-        }
-        while out.count < n { out.append(pts.last!) }
-        return out
-    }
-
-    private func glideLength(_ pts: [CGPoint]) -> Double {
-        var L = 0.0
-        if pts.count < 2 { return 0 }
-        for i in 1..<pts.count {
-            L += Double(hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y))
-        }
-        return L
-    }
-
-    /// FlorisBoard normalizeByBoxSide: divide by the longest
-    /// bounding-box side and centre on the box centroid.
-    private func glideNormalize(_ pts: [CGPoint]) -> [CGPoint] {
-        var minX = Double.greatestFiniteMagnitude, maxX = -Double.greatestFiniteMagnitude
-        var minY = Double.greatestFiniteMagnitude, maxY = -Double.greatestFiniteMagnitude
-        for p in pts {
-            minX = min(minX, Double(p.x)); maxX = max(maxX, Double(p.x))
-            minY = min(minY, Double(p.y)); maxY = max(maxY, Double(p.y))
-        }
-        let side = max(max(maxX - minX, maxY - minY), 0.00001)
-        let cx = ((maxX - minX) / 2 + minX) / side
-        let cy = ((maxY - minY) / 2 + minY) / side
-        return pts.map { CGPoint(x: Double($0.x) / side - cx,
-                                 y: Double($0.y) / side - cy) }
-    }
-
-    /// SUM of Euclidean distances over the resampled points
-    /// (FlorisBoard does not average the shape distance).
-    private func glideShapeDistance(_ a: [CGPoint], _ b: [CGPoint]) -> Double {
-        var t = 0.0
-        for i in 0..<min(a.count, b.count) {
-            t += Double(hypot(a[i].x - b[i].x, a[i].y - b[i].y))
-        }
-        return t
-    }
-
-    /// Mean Manhattan distance / 2 (FlorisBoard's location distance).
-    private func glideLocationDistance(_ a: [CGPoint], _ b: [CGPoint]) -> Double {
-        let n = min(a.count, b.count)
-        guard n > 0 else { return 0 }
-        var t = 0.0
-        for i in 0..<n { t += Double(abs(a[i].x - b[i].x) + abs(a[i].y - b[i].y)) }
-        return t / Double(n) / 2
-    }
-
-    private func glideLogGauss(_ v: Double, _ std: Double) -> Double {
-        -log(std * sqrt(2 * Double.pi)) - 0.5 * (v / std) * (v / std)
     }
 
     /// The classic key popup: the letter, enlarged, above the key — visual
@@ -6291,7 +5860,6 @@ class KeyboardViewController: UIInputViewController {
             updateSuggestions()
             return
         }
-        glideChips = nil; glideInserted = nil   // v0.23: a fresh space ends the glide offer
         pendingVariantKey = nil; pendingBaseChar = nil   // v0.4: word boundary
         completeWord(viaSpace: true)   // the word before this space is complete
         localWord = ""
@@ -6362,7 +5930,6 @@ class KeyboardViewController: UIInputViewController {
     @objc private func returnTapped() {
         tapCursorMoved = false   // v0.51i (T1)
         if emojiSearchOn { exitEmojiSearch(); return }   // v0.35i
-        glideChips = nil; glideInserted = nil   // v0.23
         pendingVariantKey = nil; pendingBaseChar = nil   // v0.4
         completeWord()
         localWord = ""
@@ -6386,7 +5953,6 @@ class KeyboardViewController: UIInputViewController {
         }
         pendingUndo = nil   // v0.33i
         pendingPairKey = nil   // v0.47i: dies with pendingUndo
-        glideChips = nil; glideInserted = nil   // v0.23
         pendingVariantKey = nil; pendingBaseChar = nil   // v0.4: base char may be gone
         textDocumentProxy.deleteBackward()
         if !localWord.isEmpty { localWord.removeLast() }

@@ -56,13 +56,11 @@ private let personalKey = "bk_personal_v1"
 private let prudentKey = "bk_prudent_v1"
 private let popupKey = "bk_popup_v1"
 private let suggKey = "bk_sugg_v1"
-private let slideKey = "bk_slide_on_v1"
 
 struct OptionsView: View {
     @State private var corrector = false
     @State private var popup = true
     @State private var sugerencias = true
-    @State private var slide = true
 
     private var store: UserDefaults? { UserDefaults(suiteName: appGroupID) }
 
@@ -71,14 +69,12 @@ struct OptionsView: View {
         corrector = store.object(forKey: prudentKey) as? Bool ?? false
         popup = store.object(forKey: popupKey) as? Bool ?? true
         sugerencias = store.object(forKey: suggKey) as? Bool ?? true
-        slide = store.object(forKey: slideKey) as? Bool ?? true
     }
 
     private func save() {
         store?.set(corrector, forKey: prudentKey)
         store?.set(popup, forKey: popupKey)
         store?.set(sugerencias, forKey: suggKey)
-        store?.set(slide, forKey: slideKey)
     }
 
     var body: some View {
@@ -87,7 +83,6 @@ struct OptionsView: View {
                 Toggle("Prudent correction", isOn: $corrector)
                 Toggle("Key popup when tapping", isOn: $popup)
                 Toggle("Suggestions", isOn: $sugerencias)
-                Toggle("Slide: drag to type", isOn: $slide)
             } footer: {
                 Text("These settings travel to the keyboard through the same shared drawer as the dictionary. If a setting does not show up on the keyboard, the drawer was not shared: tell Muse.")
             }
@@ -97,7 +92,6 @@ struct OptionsView: View {
         .onChange(of: corrector) { _, _ in save() }
         .onChange(of: popup) { _, _ in save() }
         .onChange(of: sugerencias) { _, _ in save() }
-        .onChange(of: slide) { _, _ in save() }
     }
 }
 
@@ -190,7 +184,7 @@ struct ContentView: View {
                             .bold()
                         // v0.4 (Brian): the version sits right of the title so
                         // he can confirm at a glance what is installed.
-                        Text("v0.58i")
+                        Text("v0.59i")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
