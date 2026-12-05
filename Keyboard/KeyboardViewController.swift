@@ -323,6 +323,21 @@ class KeyboardViewController: UIInputViewController {
     /// a word to fix it.
     private var editSuffix: String = ""
 
+    /// v0.51i (Corrector Lab Phase 5 — tap-a-word
+    /// alternatives): the trigger state. tapCursorMoved is
+    /// the T1 flag: set when a refresh is caused by a
+    /// cursor move (selectionDidChange, or textDidChange
+    /// resyncing to a word the mirror did not produce),
+    /// cleared by every in-process key handler — the
+    /// separator between "tapped an old word" and "just
+    /// typed it". tapWord / tapFromSelection record the
+    /// finished word the current bar was computed for, so
+    /// chipTapped can run its tap-word branch from the
+    /// captured state.
+    private var tapCursorMoved = false
+    private var tapWord: String? = nil
+    private var tapFromSelection = false
+
     // MARK: - Suggestion bar (V1.7 — Phase 2, pulled forward by Brian)
     //
     // Completion only, never correction: up to 3 chips above the keys.
@@ -632,6 +647,10 @@ class KeyboardViewController: UIInputViewController {
         // suggestions at ONE compute per keystroke (v0.2 diet).
         let proxyWord = currentWord()
         if proxyWord != localWord {
+            // v0.51i: a resync to a word the mirror did not
+            // produce is a cursor-move-class event — it sets
+            // the tap-word trigger's T1 flag (design §1).
+            tapCursorMoved = true
             localWord = proxyWord
             updateSuggestions()
         }
@@ -643,6 +662,22 @@ class KeyboardViewController: UIInputViewController {
     /// under the cursor exactly like an outside text change.
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
+        // v0.51i: a cursor move sets the tap-word trigger's
+        // T1 flag; every in-process key handler clears it.
+        tapCursorMoved = true
+        // v0.51i (Corrector Lab Phase 5, design hole 1):
+        // when his tap SELECTS the word, the word lives in
+        // selectedText — a property this keyboard has never
+        // read. The context before the input then ends
+        // before the selection, so currentWord() answers
+        // for the previous word's tail and the bar looked
+        // empty. A single letter-run selection is the
+        // strongest tap signal there is: refresh for it
+        // directly, whatever the mirror says.
+        if let sel = textDocumentProxy.selectedText, tapIsLetterRun(sel) {
+            updateSuggestions()
+            return
+        }
         let proxyWord = currentWord()
         if proxyWord != localWord {
             localWord = proxyWord
@@ -1303,6 +1338,7 @@ class KeyboardViewController: UIInputViewController {
 
     @objc private func emojiTapped(_ sender: UIButton) {
         sender.backgroundColor = keyColor
+        tapCursorMoved = false   // v0.51i (T1): an emoji insert is a keystroke
         guard let e = sender.title(for: .normal) else { return }
         completeWord()          // the word before the emoji is finished
         localWord = ""
@@ -3478,6 +3514,7 @@ class KeyboardViewController: UIInputViewController {
         guard suggestionBar != nil else { return }
         guard suggEnabled else {
             currentSuggestions = []
+            tapWord = nil   // v0.51i: no bar, no tap-word state
             for chip in chips {
                 chip.setTitle("", for: .normal)
                 chip.isEnabled = false
@@ -3488,6 +3525,7 @@ class KeyboardViewController: UIInputViewController {
         if let g = glideChips, glideInserted != nil {
             currentSuggestions = Array(g.prefix(8))
             editSuffix = ""
+            tapWord = nil   // v0.51i: T4 — the glide offer owns the bar
         } else {
             // v0.31i (Brian's screenshot, 2026-11-24): the mirror
             // localWord is kept by blind append/removeLast and can
@@ -3507,27 +3545,48 @@ class KeyboardViewController: UIInputViewController {
             // cursor included, not just the fresh prefix he is
             // retyping. And every offer wears the typed case.
             editSuffix = wordSuffix()
-            let target = editSuffix.isEmpty ? localWord : localWord + editSuffix
-            currentSuggestions = computeSuggestions(for: target).map { typedCaseForm($0) }
-            if let u = undoOffer {
-                currentSuggestions = Array(([u.original] + currentSuggestions).prefix(8))
-            }
-            // v0.38i (Brian): his own word ALWAYS has the first
-            // seat. "rumir" got eight near-words and no quoted
-            // chip to save it with, because the verbatim word
-            // only reached the bar when some source happened to
-            // offer it (Ogawamachi was luck). Now an unknown
-            // typed word leads the bar — in quotes, via the
-            // saveable rendering — and tapping it saves it.
-            if target.count >= 2, !isKnownWord(target),
-               !currentSuggestions.contains(where: { fold($0) == fold(target) }) {
-                currentSuggestions = Array(([target] + currentSuggestions).prefix(8))
+            if let tw = tapWordCandidate() {
+                // v0.51i (Corrector Lab Phase 5): TAP-WORD
+                // mode — this refresh came from a cursor move
+                // onto a finished word, so the bar holds that
+                // word's ALTERNATIVES (tapAlternatives), not
+                // the typing pool. The surfaces are final as
+                // computed: no typedCaseForm re-case, and no
+                // undo or verbatim prepends — the undo offer
+                // and this mode are mutually exclusive by
+                // construction, and seat 0 IS the word itself.
+                tapWord = tw.word
+                tapFromSelection = tw.fromSelection
+                currentSuggestions = tapAlternatives(for: tw.word)
+            } else {
+                tapWord = nil
+                tapFromSelection = false
+                let target = editSuffix.isEmpty ? localWord : localWord + editSuffix
+                currentSuggestions = computeSuggestions(for: target).map { typedCaseForm($0) }
+                if let u = undoOffer {
+                    currentSuggestions = Array(([u.original] + currentSuggestions).prefix(8))
+                }
+                // v0.38i (Brian): his own word ALWAYS has the first
+                // seat. "rumir" got eight near-words and no quoted
+                // chip to save it with, because the verbatim word
+                // only reached the bar when some source happened to
+                // offer it (Ogawamachi was luck). Now an unknown
+                // typed word leads the bar — in quotes, via the
+                // saveable rendering — and tapping it saves it.
+                if target.count >= 2, !isKnownWord(target),
+                   !currentSuggestions.contains(where: { fold($0) == fold(target) }) {
+                    currentSuggestions = Array(([target] + currentSuggestions).prefix(8))
+                }
             }
         }
         // v0.37i: the saveable typed word wears quotes, like the
         // undo offer — his signal that tapping it keeps it in
         // My Words.
-        let saveTarget = localWord + editSuffix
+        // v0.51i: in tap-word mode the saveable test runs
+        // against the TAPPED word (seat 0), not the typing
+        // mirror — the shipped rule, aimed at the word he
+        // is looking at.
+        let saveTarget = tapWord ?? (localWord + editSuffix)
         let saveableIdx = (glideInserted == nil && undoOffer == nil && !saveTarget.isEmpty)
             ? currentSuggestions.firstIndex { isSaveable($0, typed: saveTarget) } : nil
         for (i, chip) in chips.enumerated() {
@@ -3536,6 +3595,13 @@ class KeyboardViewController: UIInputViewController {
                     chip.setTitle("\"\(currentSuggestions[0])\"", for: .normal)
                 } else if i == saveableIdx {
                     chip.setTitle("\"\(currentSuggestions[i])\"", for: .normal)
+                } else if tapWord != nil {
+                    // v0.51i: tap-word surfaces are final —
+                    // his words keep their stored case and
+                    // the rest already wear the tapped word's
+                    // case pattern; displayForm's shift
+                    // re-case must not touch them.
+                    chip.setTitle(currentSuggestions[i], for: .normal)
                 } else {
                     chip.setTitle(displayForm(currentSuggestions[i]), for: .normal)
                 }
@@ -3556,6 +3622,13 @@ class KeyboardViewController: UIInputViewController {
 
     @objc private func chipTapped(_ sender: UIButton) {
         let i = sender.tag
+        // v0.51i: capture the tap-word state BEFORE the
+        // trigger drops — any chip tap is a keystroke (T1),
+        // and the tap-word branch below works from the
+        // captured state, not the live one.
+        let tapCaptured = tapWord
+        let tapCapturedSelection = tapFromSelection
+        tapCursorMoved = false
         // v0.35i: in emoji search the chips ARE the search UI —
         // chip 1 (the query) and chip 9 (✕) close it; the middle
         // chips insert their emoji into the document.
@@ -3641,6 +3714,83 @@ class KeyboardViewController: UIInputViewController {
             updateSuggestions()
             return
         }
+        // v0.51i (Corrector Lab Phase 5): a TAP-WORD chip.
+        // This branch sits BEFORE the generic branch's
+        // notePairTap call by construction — a tap-word
+        // choice NEVER counts as a pair tap (design §3):
+        // the "typed" side is an existing, usually valid
+        // word, and counting it would pin the chosen
+        // sibling to the front of every future typing of
+        // that word — the opposite of his intent. The
+        // replacement is a plain edit, like his own
+        // typing: no notePairTap, no learn, no
+        // noteCompleted (no bigram feed, no chain
+        // movement), no pendingUndo* (undoing his own
+        // deliberate choice would blacklist the word he
+        // came FROM), and NO trailing space — the word
+        // already has its separator after it, and the
+        // double-space courtesy is not armed by an edit.
+        if let w = tapCaptured {
+            tapWord = nil
+            tapFromSelection = false
+            guard i < currentSuggestions.count else { return }
+            let chosen = currentSuggestions[i]
+            if chosen == w {
+                // Seat 0 — "keep this word". The only act
+                // the shipped bar offers here is the save:
+                // an unknown word's quoted chip keeps it in
+                // My Words. The text itself does not move.
+                var savedWord: String? = nil
+                if isSaveable(w, typed: w), !personal.contains(w) {
+                    personal.insert(w)
+                    wordStore.set(Array(personal), forKey: personalKey)
+                    savedWord = w
+                    if logEnabled { logEvent(k: "CFG", m: "tap-save \(w)", viewPoint: .zero, frame: nil) }
+                }
+                autoShiftIfNeeded()
+                updateSuggestions()
+                // The 📌 flash, exactly as the typing
+                // path's save shows it.
+                if let sw = savedWord {
+                    chips[0].setTitle("📌 " + sw, for: .normal)
+                    NSObject.cancelPreviousPerformRequests(withTarget: self,
+                                                           selector: #selector(refreshBar),
+                                                           object: nil)
+                    perform(#selector(refreshBar), with: nil, afterDelay: 1.0)
+                }
+                return
+            }
+            localWord = ""
+            if tapCapturedSelection {
+                // A selection is replaced atomically by
+                // the insert itself — no deletes, no
+                // step-over, nothing else is touched.
+                textDocumentProxy.insertText(chosen)
+            } else {
+                // The shipped step-over, tightened
+                // (design §2): if the whole-word
+                // verification fails, the tap does
+                // NOTHING — the typing path's prefix-only
+                // fallback would leave a word fragment
+                // behind mid-text, and a no-op beats a
+                // mangling.
+                if !editSuffix.isEmpty {
+                    textDocumentProxy.adjustTextPosition(byCharacterOffset: editSuffix.count)
+                }
+                guard currentWord() == w else {
+                    editSuffix = ""
+                    updateSuggestions()
+                    return
+                }
+                editSuffix = ""
+                for _ in 0..<w.count { textDocumentProxy.deleteBackward() }
+                textDocumentProxy.insertText(chosen)
+            }
+            lastSpaceAt = nil
+            autoShiftIfNeeded()
+            updateSuggestions()
+            return
+        }
         guard i < currentSuggestions.count else { return }
         // v0.37i (Brian): if the chip he taps IS the word he
         // typed (and no dictionary knows it), the tap also saves
@@ -3713,6 +3863,248 @@ class KeyboardViewController: UIInputViewController {
                                                    object: nil)
             perform(#selector(refreshBar), with: nil, afterDelay: 1.0)
         }
+    }
+
+    // MARK: - v0.51i: tap-a-word alternatives (Corrector Lab Phase 5)
+    //
+    // Brian's field report (2026-12-05): he taps a word
+    // already written to fix it — "lo natural es tocar la
+    // palabra que quieres cambiar" — and the bar, a
+    // TYPING bar, offered nothing for it. This mode is
+    // the bar's second question: the cursor (or a
+    // selection) rests on a FINISHED word, and the bar
+    // holds its alternatives — never its continuations.
+    // Design: corrector-lab/tap_word_design.md;
+    // simulation: tap_word_sim.py (headlines 10/10;
+    // healthy tapped words 99.1% ES / 99.7% EN clean).
+    // Nothing in this mode is ever applied: the guards
+    // bind what the keyboard APPLIES, not what it may
+    // show him.
+
+    /// A single letter-run of at least 2 letters — the
+    /// shape a SELECTED word must have to arm the mode
+    /// (trigger T2's selection form). A selection holding
+    /// a space, a digit or an apostrophe is a phrase or
+    /// a fragment, not a word.
+    private func tapIsLetterRun(_ s: String) -> Bool {
+        s.count >= 2 && s.allSatisfy { $0.isLetter }
+    }
+
+    /// The trigger (design T1–T4). A single-word
+    /// selection is the strongest signal and needs no
+    /// flag — text is selected only by his hand. The
+    /// cursor form needs the T1 flag (tapCursorMoved),
+    /// a whole bounded word of >= 2 letters at the
+    /// cursor, and no other bar tenant: the undo offer
+    /// (checked here; mutually exclusive with this mode
+    /// by construction, since it needs localWord and
+    /// editSuffix empty), the glide offer and the emoji
+    /// search (both excluded by updateSuggestions'
+    /// branch order before this is ever called).
+    private func tapWordCandidate() -> (word: String, fromSelection: Bool)? {
+        if undoOffer != nil { return nil }   // T4
+        if let sel = textDocumentProxy.selectedText, tapIsLetterRun(sel) {
+            return (sel, true)
+        }
+        guard tapCursorMoved else { return nil }   // T1
+        let prefix = currentWord()
+        let suffix = wordSuffix()
+        let w = prefix + suffix
+        guard w.count >= 2 else { return nil }   // T2
+        // T3: bounded. The character flanking the word
+        // must not make it a fragment of a larger token:
+        // a digit on either side ("v0.49i"), or an
+        // apostrophe / hyphen joining it to another
+        // letter run ("don't", "bien-être"), disarms it.
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let after = textDocumentProxy.documentContextAfterInput ?? ""
+        func joined(_ flank: Character?, _ beyond: Character?) -> Bool {
+            guard let f = flank else { return false }   // a text edge is bounded
+            if f.isNumber { return true }
+            if f == "'" || f == "\u{2019}" || f == "-" {
+                return beyond?.isLetter == true
+            }
+            return false
+        }
+        let b = before.dropLast(prefix.count)
+        if joined(b.last, b.dropLast().last) { return nil }
+        let a = after.dropFirst(suffix.count)
+        if joined(a.first, a.dropFirst().first) { return nil }
+        return (w, false)
+    }
+
+    /// The sim's _case_like: a dictionary surface wears
+    /// the tapped word's case pattern — ALL-CAPS stays
+    /// ALL-CAPS, an initial capital is inherited, a
+    /// lowercase word's offers stay lowercase.
+    private func tapCaseLike(_ surface: String, like w: String) -> String {
+        if w.count >= 2 && w == w.uppercased() { return surface.uppercased() }
+        if let f = w.first, f.isUppercase {
+            return surface.prefix(1).uppercased() + surface.dropFirst()
+        }
+        return surface
+    }
+
+    /// Best (lowest) dictionary rank of a folded form
+    /// across both lists — the twins' ordering rule.
+    private func tapDictRank(_ foldedForm: String) -> Int {
+        var best = Int.max
+        if let i = foldedES.firstIndex(of: foldedForm) { best = min(best, i) }
+        if let i = foldedEN.firstIndex(of: foldedForm) { best = min(best, i) }
+        return best
+    }
+
+    /// The correction channel's candidate scan:
+    /// autoFixDetailed's own gathering — seeds, My Words,
+    /// backed learned words, and the three pool bands
+    /// (top-6000, the full-list omission band, the
+    /// 6,000–30,000 substitution band) — with the verdict
+    /// removed: ranked by score, one entry per folded
+    /// form, best score kept. The margin gate is the one
+    /// thing deliberately left out (design §2): in this
+    /// mode nothing is applied, so the human is the
+    /// margin — which is why "habiedo" can lead with
+    /// "habiendo", the fix the corrector itself refuses.
+    private func tapCorrectionCandidates(for w: String, folded fw: String) -> [String] {
+        var scored: [(word: String, score: Double)] = []
+        func consider(_ surface: String, _ base: Double) {
+            let cf = fold(surface)
+            guard cf != fw, !cf.hasPrefix(fw),
+                  let cost = editCostOne(fw, cf) else { return }
+            scored.append((surface, base - cost))
+        }
+        for seed in seedWords { consider(seed, 95) }
+        for p in personal { consider(p, 90) }
+        for (surface, count) in learned {
+            let sf = fold(surface)
+            let backed = foldedESSet.contains(sf) || foldedENSet.contains(sf)
+            guard backed || count >= 5 else { continue }
+            consider(surface, 55 + min(25, Double(2 * count)))
+        }
+        let lists: [[String]] = lang == "en" ? [WordLists.en]
+            : lang == "bi" ? [WordLists.es, WordLists.en]
+            : [WordLists.es]
+        for list in lists {
+            for (rank, word) in list.prefix(6000).enumerated() {
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
+            }
+            for (rank, word) in list.enumerated() where rank >= 6000 {
+                guard word.count == fw.count + 1 else { continue }
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
+            }
+            for (rank, word) in list.enumerated() where rank >= 6000 && rank < 30000 {
+                guard word.count == fw.count else { continue }
+                let cf = fold(word)
+                guard cf.count == fw.count else { continue }
+                var diffs = 0
+                for (a, b) in zip(fw, cf) where a != b {
+                    diffs += 1
+                    if diffs > 1 { break }
+                }
+                guard diffs == 1 else { continue }
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
+            }
+        }
+        var best: [String: (word: String, score: Double)] = [:]
+        for e in scored {
+            let f = fold(e.word)
+            if let cur = best[f], cur.score >= e.score { continue }
+            best[f] = e
+        }
+        return best.values
+            .sorted { $0.score != $1.score ? $0.score > $1.score : $0.word < $1.word }
+            .map { $0.word }
+    }
+
+    /// The tap-a-word bar (design §2), in seat order:
+    /// the word itself; pair memory's target (read-only,
+    /// rail R2 respected); My Words one edit away, then
+    /// the seeds' — cheapest edit first, stored case
+    /// kept, so Gorita's bar holds Gorito; the tilde
+    /// twins (accent-sibling group, twin class, patch/fix
+    /// targets, pattern 1's pair partner), ranked by
+    /// dictionary rank; one-edit corrections, ONLY for a
+    /// word no list knows and only from 3 letters up,
+    /// top 3, no margin gate; and a case variant last.
+    /// Never a completion. Dedup is by exact surface,
+    /// never by fold — twins and case variants are
+    /// fold-equal to the word by definition, and a
+    /// fold-keyed dedup silently swallows the whole twin
+    /// channel (the sim's measured trap); the fold-equal
+    /// exclusions live inside the channels instead.
+    private func tapAlternatives(for w: String) -> [String] {
+        let fw = fold(w)
+        var bar: [String] = []
+        func offer(_ surface: String) {
+            if bar.contains(surface) || bar.count >= 8 { return }
+            bar.append(surface)
+        }
+        let known = isKnownWord(w)
+        // Seat 0: the word itself, verbatim. (The
+        // rendering quotes it — tap-to-save — exactly
+        // when the shipped isSaveable rule does.)
+        offer(w)
+        // Pair memory's target, read-only. Rail R2: a My
+        // Words typed form is never pair-boosted — the
+        // sibling channel below is its road.
+        if !personal.contains(where: { fold($0) == fw }),
+           let hit = pairBest(forFold: fw), fold(hit.surface) != fw {
+            offer(hit.surface)
+        }
+        // Siblings at one edit: My Words first (his
+        // words are king), then the seeds.
+        for group in [Array(personal), seedWords] {
+            var sibs: [(cost: Double, surface: String)] = []
+            for cand in group {
+                let cf = fold(cand)
+                if cf == fw { continue }
+                if let cost = editCostOne(fw, cf) {
+                    sibs.append((cost, cand))
+                }
+            }
+            for s in sibs.sorted(by: {
+                $0.cost != $1.cost ? $0.cost < $1.cost : $0.surface < $1.surface
+            }) {
+                offer(s.surface)
+            }
+        }
+        // Tilde twins, ranked by dictionary rank.
+        var twins = Set<String>()
+        for s in foldedSiblings[fw] ?? [] where s != w { twins.insert(s) }
+        if let t = BigramData.twinClass[fw], t != w { twins.insert(t) }
+        if let t = tildePatch(for: w, folded: fw), t != w { twins.insert(t) }
+        if let t = tildeFix(for: w, folded: fw), t != w { twins.insert(t) }
+        if let pair = BigramData.twinPairs[fw] {
+            // Pattern 1's pair table is the only source
+            // that holds "arregle" — the frequency lists
+            // never contained it (entry #12's data defect).
+            if pair.pret != w { twins.insert(pair.pret) }
+            if pair.subj != w { twins.insert(pair.subj) }
+        }
+        for t in twins.sorted(by: {
+            let ra = tapDictRank(fold($0)), rb = tapDictRank(fold($1))
+            return ra != rb ? ra < rb : $0 < $1
+        }) {
+            offer(tapCaseLike(t, like: w))
+        }
+        // Corrections: only a word no list knows, only
+        // from 3 letters up, top 3, NO margin gate.
+        if !known && w.count >= 3 {
+            for surface in tapCorrectionCandidates(for: w, folded: fw).prefix(3) {
+                offer(tapCaseLike(surface, like: w))
+            }
+        }
+        // Case variant, last seat: undoing a capital is
+        // a real edit; inventing one is the shift key's
+        // job while typing, so a lowercase word gets none.
+        if w.count >= 2 && w == w.uppercased() {
+            offer(w.prefix(1).uppercased() + w.dropFirst().lowercased())
+            offer(w.lowercased())
+        } else if w.count >= 2, let f = w.first, f.isUppercase,
+                  w.dropFirst() == w.dropFirst().lowercased() {
+            offer(w.lowercased())
+        }
+        return bar
     }
 
     // MARK: - v0.6: bigrams, personal dictionary, words manager
@@ -4007,7 +4399,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.50i Gemelas", "")
+        flashBar("MyKeys v0.51i Tocar", "")
     }
 
     @objc private func popupToggleTapped() {
@@ -4691,6 +5083,9 @@ class KeyboardViewController: UIInputViewController {
     // MARK: - Actions
 
     private func insertTextSmart(_ text: String) {
+        // v0.51i: every letter keystroke funnels through
+        // here — a keystroke drops the tap-word trigger (T1).
+        tapCursorMoved = false
         // v0.35i: while the emoji search is open, keys feed the
         // search box, not the document.
         if emojiSearchOn {
@@ -4821,6 +5216,7 @@ class KeyboardViewController: UIInputViewController {
         let pts = glidePoints
         glidePath = []; glideCrossings = 0; glideBaseCount = 0; glidePoints = []
         if emojiSearchOn { return }   // v0.35i: no gliding into a search
+        tapCursorMoved = false   // v0.51i (T1): a glide commit is a keystroke
         guard slideMode == 2 else { return }
         guard variantStrip == nil || variantStrip.isHidden else { return }
         guard crossings >= 1, path.count >= 2 else { return }
@@ -5111,6 +5507,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func spaceTapped() {
+        tapCursorMoved = false   // v0.51i (T1)
         if emojiSearchOn {
             emojiQuery += " "
             updateSuggestions()
@@ -5185,6 +5582,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func returnTapped() {
+        tapCursorMoved = false   // v0.51i (T1)
         if emojiSearchOn { exitEmojiSearch(); return }   // v0.35i
         glideChips = nil; glideInserted = nil   // v0.23
         pendingVariantKey = nil; pendingBaseChar = nil   // v0.4
@@ -5202,6 +5600,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func deleteTapped() {
+        tapCursorMoved = false   // v0.51i (T1)
         if emojiSearchOn {
             if !emojiQuery.isEmpty { emojiQuery.removeLast() }
             updateSuggestions()
@@ -5228,6 +5627,7 @@ class KeyboardViewController: UIInputViewController {
             deleteTimer?.invalidate()
             deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.065, repeats: true) { [weak self] _ in
                 guard let self else { return }
+                self.tapCursorMoved = false   // v0.51i (T1)
                 self.textDocumentProxy.deleteBackward()
                 if !self.localWord.isEmpty { self.localWord.removeLast() }
                 self.updateSuggestions()
