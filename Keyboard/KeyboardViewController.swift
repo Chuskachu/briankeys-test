@@ -174,8 +174,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.60i"
-    private let versionMarker = "MyKeys v0.60i Barra"
+    private let appVersionShort = "v0.61i"
+    private let versionMarker = "MyKeys v0.61i Taps"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -4679,33 +4679,43 @@ class KeyboardViewController: UIInputViewController {
     // MARK: - Touch logger (V1.9 — Brian's idea, 2026-11-12)
     //
     // Five versions of guessing his thumb drift were enough: MEASURE it.
-    // When recording is ON (his switch, default OFF), every commit is
+    // v0.61i (Brian): recording is ALWAYS ON — no switch; if he had
+    // to remember one, the deep test would lose exactly the data it
+    // exists for. Every commit is
     // logged as one JSON line: epoch-ms, key, method (tap /
     // rescue / down-fn / miss), the touch point and the key's
-    // frame, in keyboard-view points. The log lives in the extension's
-    // own container (the app cannot read it — App Groups wall), so it
-    // leaves the phone only when Brian taps "Copiar log" in the panel
-    // (long-press 123) and pastes it to Muse himself. Capped at ~5,000
-    // events. His SwiftKey warning stands: this is a measuring
-    // instrument, not an invisible auto-tuner — any hit-zone warping
+    // frame, in keyboard-view points. The lines live in bk_taps_v1,
+    // in the keyboard's own store beside the diary (the app cannot
+    // read it — App Groups wall), so they leave the phone only when
+    // Brian taps a copy button himself (📋 Taps in the Words editor,
+    // or "Copiar log" in the panel, long-press 123) and pastes the
+    // result to Muse. FIFO-capped at 5,000 events. His SwiftKey
+    // warning stands: this is a measuring instrument, not an
+    // invisible auto-tuner — any hit-zone warping
     // must first prove itself in the suite data.
 
-    private let logOnKey = "bk_log_on_v1"
-    private lazy var logEnabled: Bool = UserDefaults.standard.bool(forKey: logOnKey)
+    private let logOnKey = "bk_log_on_v1"   // legacy: the rescue list still names it
+    /// v0.61i: ALWAYS true — the recording has no switch any
+    /// more (Brian's call, 2026-12-05). bk_log_on_v1 is never
+    /// read again; a stale value on the phone is ignored.
+    private let logEnabled = true
     // v0.2 Speed Lab toggles (log panel, strip 2). Both default ON;
     // Brian flips them to isolate what each feature costs at speed.
     private let popupKey = "bk_popup_v1"
     private let suggKey = "bk_sugg_v1"
     private lazy var popupEnabled: Bool = settingBool(popupKey, default: true)
     private lazy var suggEnabled: Bool = settingBool(suggKey, default: true)
-    private var logHandle: FileHandle?
-    private var logOpened = false
+    /// v0.61i: the recording's persistent home — the same JSON
+    /// lines, in the bk_ store family beside the diary,
+    /// FIFO-capped at 5,000. (Pre-v0.61i the lines went to a
+    /// bk_touchlog.jsonl file in Documents; that file is
+    /// legacy now and is simply left alone.)
+    private let tapsKey = "bk_taps_v1"
+    private lazy var tapsLines: [String] = wordStore.stringArray(forKey: tapsKey) ?? []
+    /// Events appended since the last persist (the v0.2 batch
+    /// discipline: never a store write per touch).
+    private var tapsDirty = 0
     private var logCount = 0
-
-    private var logURL: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("bk_touchlog.jsonl")
-    }
 
     private func keyLabel(_ key: KeyButton) -> String {
         key.accessibilityLabel ?? key.title(for: .normal) ?? "?"
@@ -4731,53 +4741,28 @@ class KeyboardViewController: UIInputViewController {
         appendLogLine(line)
     }
 
-    /// v0.2: events buffer in MEMORY and flush in batches of 40 — the
-    /// old code wrote every single touch to disk synchronously, on the
-    /// main thread, while recording (i.e. during every measured test).
-    private var logBuffer: [String] = []
-
-    private func ensureLogCount() {
-        if !logOpened {
-            logOpened = true
-            if !FileManager.default.fileExists(atPath: logURL.path) {
-                FileManager.default.createFile(atPath: logURL.path, contents: nil)
-                logCount = 0
-            } else if let data = try? Data(contentsOf: logURL) {
-                logCount = data.reduce(0) { $0 + ($1 == 10 ? 1 : 0) }
-            }
-        }
-    }
-
+    /// v0.2: events accumulate in MEMORY and the store is written
+    /// in batches of 40 — writing every single touch synchronously
+    /// taxed the very typing being measured. v0.61i: the batch
+    /// lands in bk_taps_v1 (flushLog also runs on
+    /// viewWillDisappear and before either copy), never per touch.
     private func appendLogLine(_ line: String) {
-        ensureLogCount()
-        logBuffer.append(line)
-        logCount += 1
-        if logBuffer.count >= 40 { flushLog() }
-        if logCount > 5000 { trimLog() }
+        // logEvent terminates each line with "\n" (the old file
+        // format); the store keeps clean lines, exports re-join.
+        tapsLines.append(line.hasSuffix("\n") ? String(line.dropLast()) : line)
+        tapsDirty += 1
+        if tapsLines.count > 5000 {
+            tapsLines.removeFirst(tapsLines.count - 5000)   // FIFO cap
+        }
+        logCount = tapsLines.count
+        if tapsDirty >= 40 { flushLog() }
     }
 
+    /// Persist the recording (bk_taps_v1).
     private func flushLog() {
-        guard !logBuffer.isEmpty else { return }
-        if logHandle == nil {
-            logHandle = try? FileHandle(forWritingTo: logURL)
-            _ = try? logHandle?.seekToEnd()
-        }
-        if let h = logHandle, let d = logBuffer.joined().data(using: .utf8) { h.write(d) }
-        logBuffer.removeAll()
-    }
-
-    /// Keep the newest 4,000 events when the cap is crossed.
-    private func trimLog() {
-        flushLog()
-        try? logHandle?.close()
-        logHandle = nil
-        if let text = try? String(contentsOf: logURL, encoding: .utf8) {
-            let lines = text.split(separator: "\n", omittingEmptySubsequences: true).suffix(4000)
-            try? lines.joined(separator: "\n").appending("\n").write(to: logURL, atomically: true, encoding: .utf8)
-            logCount = lines.count
-        }
-        logHandle = try? FileHandle(forWritingTo: logURL)
-        _ = try? logHandle?.seekToEnd()
+        guard tapsDirty > 0 else { return }
+        wordStore.set(tapsLines, forKey: tapsKey)
+        tapsDirty = 0
     }
 
     // MARK: Log panel (long-press 123)
@@ -4807,13 +4792,13 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func showLogPanel() {
-        ensureLogCount()
+        logCount = tapsLines.count
         for arranged in variantStrip.arrangedSubviews {
             variantStrip.removeArrangedSubview(arranged)
             arranged.removeFromSuperview()
         }
-        variantStrip.addArrangedSubview(stripButton(
-            logEnabled ? "⏺ Recording YES" : "⏺ Record NO", #selector(logToggleTapped)))
+        // v0.61i: no Recording toggle here any more — the
+        // recording is always on, so the panel starts at Copy.
         variantStrip.addArrangedSubview(stripButton("📋 Copy (\(logCount))", #selector(logCopyTapped)))
         variantStrip.addArrangedSubview(stripButton("🗑 Erase", #selector(logClearTapped)))
         variantStrip.addArrangedSubview(stripButton(
@@ -5441,6 +5426,49 @@ class KeyboardViewController: UIInputViewController {
         flashBar("Diary cleared", "")
     }
 
+    /// v0.61i: the taps export. The recording's raw JSON
+    /// lines (bk_taps_v1), grouped under session headers
+    /// split by the SAME 120 s gap rule the diary uses, so
+    /// a taps block and a diary block align session by
+    /// session — the headers carry the same minute stamps
+    /// and the same shape (## T<n> beside the diary's
+    /// ## S<n>). Recording + diary together are the
+    /// complete test data: his fingers, and the corrector's
+    /// decisions. Copying never clears.
+    @objc private func tapsCopyTapped() {
+        flushLog()
+        func epochMs(_ line: String) -> Int? {
+            guard let r = line.range(of: "\"t\":") else { return nil }
+            let digits = line[r.upperBound...].prefix { $0.isNumber }
+            return Int(String(digits))
+        }
+        var out: [String] = []
+        var sessions = 0
+        var prevMs: Int? = nil
+        var firstStamp: String? = nil, lastStamp: String? = nil
+        for line in tapsLines {
+            if let ms = epochMs(line) {
+                if prevMs == nil || ms - prevMs! > 120_000 {
+                    sessions += 1
+                    let stamp = diaryStamp(Date(timeIntervalSince1970: Double(ms) / 1000.0))
+                    out.append("## T\(sessions) · \(stamp) · \(appVersionShort)")
+                    if firstStamp == nil { firstStamp = stamp }
+                    lastStamp = stamp
+                }
+                prevMs = ms
+            }
+            out.append(line)
+        }
+        let headerLine: String
+        if tapsLines.isEmpty {
+            headerLine = "# MyKeys taps · \(versionMarker) · sin registros · 0 sessions · 0 taps"
+        } else {
+            headerLine = "# MyKeys taps · \(versionMarker) · \(firstStamp ?? "—")→\(lastStamp ?? "—") · \(sessions) sessions · \(tapsLines.count) taps"
+        }
+        UIPasteboard.general.string = ([headerLine] + out).joined(separator: "\n")
+        flashBar("✓ Taps copied", "\(tapsLines.count) taps")
+    }
+
     private func buildWordsEditor() {
         let head = editorRow(38)
         let title = editorLabel("📖 My words")
@@ -5526,10 +5554,17 @@ class KeyboardViewController: UIInputViewController {
         // directly under the actions row, same construction
         // as the Add button. His words and his diary leave
         // the device only when HE taps one of these.
+        // v0.61i: a fourth button, 📋 Taps — the recording
+        // leaves the same way. (The taps store's clear is
+        // NOT here: it stays in the log panel's 🗑 Erase,
+        // its natural home beside the other log tools, so
+        // 🗑 Diary can never wipe the recording by accident.)
         func diaryButton(_ title: String, _ action: Selector) -> UIButton {
             let b = UIButton(type: .system)
             b.setTitle(title, for: .normal)
             b.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+            b.titleLabel?.adjustsFontSizeToFitWidth = true   // four across since v0.61i
+            b.titleLabel?.minimumScaleFactor = 0.6
             b.setTitleColor(.label, for: .normal)
             b.backgroundColor = keyColor
             b.layer.cornerRadius = 8
@@ -5540,6 +5575,7 @@ class KeyboardViewController: UIInputViewController {
         diaryRow.distribution = .fillEqually
         diaryRow.addArrangedSubview(diaryButton("📋 Words", #selector(wordsCopyTapped)))
         diaryRow.addArrangedSubview(diaryButton("📋 Diary", #selector(diaryCopyTapped)))
+        diaryRow.addArrangedSubview(diaryButton("📋 Taps", #selector(tapsCopyTapped)))
         diaryRow.addArrangedSubview(diaryButton("🗑 Diary", #selector(diaryClearTapped)))
 
         let doneRow = editorRow(44)
@@ -5634,32 +5670,27 @@ class KeyboardViewController: UIInputViewController {
         buildKeyboard()
     }
 
-    @objc private func logToggleTapped() {
-        logEnabled.toggle()
-        UserDefaults.standard.set(logEnabled, forKey: logOnKey)
-        showLogPanel()   // rebuild so the state and count are current
-    }
+    // v0.61i: logToggleTapped is GONE — recording is always on,
+    // there is nothing to toggle.
 
     @objc private func logCopyTapped() {
         flushLog()
-        try? logHandle?.synchronize()
-        let text = (try? String(contentsOf: logURL, encoding: .utf8)) ?? ""
         hideVariants()
-        if text.isEmpty {
+        if tapsLines.isEmpty {
             flashBar("Log empty", "")
         } else {
-            UIPasteboard.general.string = text
+            UIPasteboard.general.string = tapsLines.joined(separator: "\n") + "\n"
             flashBar("✓ Log copied", "\(logCount) touches")
         }
     }
 
+    /// v0.61i: this Erase is the taps store's ONLY clear — the
+    /// Words editor's 🗑 Diary never touches the recording.
     @objc private func logClearTapped() {
-        try? logHandle?.close()
-        logHandle = nil
-        logOpened = false
-        logBuffer.removeAll()
+        tapsLines = []
         logCount = 0
-        try? "".write(to: logURL, atomically: true, encoding: .utf8)
+        tapsDirty = 0
+        wordStore.set(tapsLines, forKey: tapsKey)
         hideVariants()
         flashBar("🗑 Log erased", "")
     }
