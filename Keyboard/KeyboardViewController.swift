@@ -390,8 +390,34 @@ class KeyboardViewController: UIInputViewController {
     // anything again — so a pair undo blacklists the folded
     // forms of the original words themselves, listed here.
     private var pendingUndoForms: [String]? = nil
+    // v0.47i (pair memory): when the pending undo belongs
+    // to a pair-memory fire, this holds the pair's
+    // composite key (fold(typed) + \u{1} + fold(target)).
+    // Undoing it erases and bans THAT pairing and never
+    // touches noCorrect — he rejected the pairing, not
+    // the word. It lives and dies exactly with
+    // pendingUndo: every site that sets or clears one
+    // sets or clears the other (nil except a memory fire).
+    private var pendingPairKey: String? = nil
     private let noCorrectKey = "bk_nocorrect_v1"
     private lazy var noCorrect: Set<String> = Set(wordStore.stringArray(forKey: noCorrectKey) ?? [])
+    // v0.47i (pair memory): three small stores in the
+    // same drawer as My Words and noCorrect — the pairs
+    // he has taught by tapping (folded typed form ->
+    // canonical chosen surface -> count), each pair's
+    // last-tap time (composite key -> epoch seconds,
+    // for tie-breaks and eviction), and the pairings an
+    // undo has killed. Every mutation writes immediately,
+    // like personal/noCorrect: a count he just earned
+    // must not be losable inside the 5-second flush pipe.
+    private let pairCountsKey = "bk_paircounts_v1"
+    private lazy var pairCounts: [String: [String: Int]] =
+        wordStore.dictionary(forKey: pairCountsKey) as? [String: [String: Int]] ?? [:]
+    private let pairSeenKey = "bk_pairseen_v1"
+    private lazy var pairSeen: [String: Double] =
+        wordStore.dictionary(forKey: pairSeenKey) as? [String: Double] ?? [:]
+    private let pairBanKey = "bk_pairban_v1"
+    private lazy var pairBan: [String] = wordStore.stringArray(forKey: pairBanKey) ?? []
     private var undoOffer: (original: String, corrected: String)? {
         guard let u = pendingUndo, localWord.isEmpty, editSuffix.isEmpty,
               (textDocumentProxy.documentContextBeforeInput ?? "").hasSuffix(u.corrected + " ")
@@ -1604,13 +1630,31 @@ class KeyboardViewController: UIInputViewController {
                 final = pair.finalText
                 pendingUndo = (original: pair.originalText, corrected: pair.finalText)
                 pendingUndoForms = pair.blacklist
-            } else if let fixed = autoFix(for: w) {
-                replaceCurrentWord(with: fixed)
-                final = fixed
-                pendingUndo = (original: w, corrected: fixed)
-                pendingUndoForms = nil
-                // (v0.2: the corrector's old double-tick haptic is gone —
-                // haptics are space-only now. The corrector is parked anyway.)
+                pendingPairKey = nil
+            } else {
+                // v0.47i: the judge now reports WHY it
+                // refused (autoFixDetailed) — pair memory
+                // becomes the third branch, consulted only
+                // when both shipped judges returned nothing
+                // AND the refusal was at the candidate
+                // stage (never when a guard refused).
+                let judged = autoFixDetailed(for: w)
+                if let fixed = judged.fix {
+                    replaceCurrentWord(with: fixed)
+                    final = fixed
+                    pendingUndo = (original: w, corrected: fixed)
+                    pendingUndoForms = nil
+                    pendingPairKey = nil
+                    // (v0.2: the corrector's old double-tick haptic is gone —
+                    // haptics are space-only now. The corrector is parked anyway.)
+                } else if judged.refusal == .noCandidate || judged.refusal == .margin,
+                          let memFixed = pairMemoryFire(for: w) {
+                    replaceCurrentWord(with: memFixed)
+                    final = memFixed
+                    pendingUndo = (original: w, corrected: memFixed)
+                    pendingUndoForms = nil
+                    pendingPairKey = pairKey(typedFold: fold(w), chosenFold: fold(memFixed))
+                }
             }
         }
         learn(final)
@@ -1648,7 +1692,18 @@ class KeyboardViewController: UIInputViewController {
     ///    learned word is how the old engine turned his "ícono"
     ///    into "cono" (the 10k list did not even contain "icono",
     ///    so a real word was judged a typo).
-    private func autoFix(for w: String) -> String? {
+    /// v0.47i (pair memory — Corrector Lab design §3.2): WHY
+    /// the judge refused. Pair memory may speak only when
+    /// the refusal happened at the candidate stage
+    /// (.noCandidate / .margin), never when a guard refused.
+    private enum FixRefusal { case fixed, guardRefusal, noCandidate, margin }
+
+    /// The judge, with its refusal classified. This is the
+    /// old autoFix body with every return labelled — same
+    /// guards, same pools, same scores, same margins, same
+    /// fixes. autoFix (below) keeps the old shape for any
+    /// caller that only wants the word.
+    private func autoFixDetailed(for w: String) -> (fix: String?, refusal: FixRefusal) {
         let fw = fold(w)
         // v0.43i fix (Corrector Lab, 2026-12-04): the tilde PATCH
         // runs BEFORE the length guard below — four patch words
@@ -1656,21 +1711,21 @@ class KeyboardViewController: UIInputViewController {
         // silently killing them. The patch is a word-by-word
         // decision by Brian, not an edit guess, so it is safe at
         // any length. The edit-based fixer keeps its guard.
-        if !noCorrect.contains(fw), let t = tildePatch(for: w, folded: fw) { return t }
-        guard w.count >= 4 else { return nil }
+        if !noCorrect.contains(fw), let t = tildePatch(for: w, folded: fw) { return (t, .fixed) }
+        guard w.count >= 4 else { return (nil, .guardRefusal) }
         // All-caps words are acronyms and intentions, not typos.
-        if w == w.uppercased() { return nil }
+        if w == w.uppercased() { return (nil, .guardRefusal) }
         // v0.42i (Brian): a word missing only its tilde folds
         // exactly like the real word, so the dictionary guard
         // below would call it valid and never fix it. The tilde
         // check runs FIRST (the never-correct list still wins:
         // undoing a tilde swap blacklists the word for good).
-        if !noCorrect.contains(fw), let t = tildeFix(for: w, folded: fw) { return t }
-        if foldedESSet.contains(fw) || foldedENSet.contains(fw) { return nil }
-        if foldedSeeds.contains(fw) { return nil }
-        if personal.contains(where: { fold($0) == fw }) { return nil }
-        for (surface, count) in learned where count >= 2 && fold(surface) == fw { return nil }
-        if noCorrect.contains(fw) { return nil }
+        if !noCorrect.contains(fw), let t = tildeFix(for: w, folded: fw) { return (t, .fixed) }
+        if foldedESSet.contains(fw) || foldedENSet.contains(fw) { return (nil, .guardRefusal) }
+        if foldedSeeds.contains(fw) { return (nil, .guardRefusal) }
+        if personal.contains(where: { fold($0) == fw }) { return (nil, .guardRefusal) }
+        for (surface, count) in learned where count >= 2 && fold(surface) == fw { return (nil, .guardRefusal) }
+        if noCorrect.contains(fw) { return (nil, .guardRefusal) }
         var scored: [(word: String, score: Double)] = []
         func consider(_ surface: String, _ base: Double) {
             let cf = fold(surface)
@@ -1706,7 +1761,7 @@ class KeyboardViewController: UIInputViewController {
                 consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
             }
         }
-        guard let best = scored.max(by: { $0.score < $1.score }) else { return nil }
+        guard let best = scored.max(by: { $0.score < $1.score }) else { return (nil, .noCandidate) }
         let runnerUp = scored.filter { fold($0.word) != fold(best.word) }.map { $0.score }.max() ?? -1000
         // v0.44i (Corrector Lab Phase 1): a winning OMISSION
         // fix (the winner has one letter more than he typed)
@@ -1714,13 +1769,237 @@ class KeyboardViewController: UIInputViewController {
         // biggest single brake on dropped-letter fixes. Every
         // other kind of fix still needs 6.
         let needed = fold(best.word).count == fw.count + 1 ? 4.0 : 6.0
-        guard best.score - runnerUp >= needed else { return nil }
+        guard best.score - runnerUp >= needed else { return (nil, .margin) }
         var fixed = best.word
         // Keep his capitalisation.
         if let first = w.first, first.isUppercase {
             fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
         }
+        return (fixed, .fixed)
+    }
+
+    private func autoFix(for w: String) -> String? { autoFixDetailed(for: w).fix }
+
+    // MARK: - v0.47i: pair memory (Corrector Lab, Phase 3)
+    //
+    // Brian's proposal (2026-12-05): the corrector should
+    // learn from the corrections he makes by TAPPING a
+    // suggestion. A (typed -> chosen) pair he taps twice
+    // stops being a coincidence: the target is pinned to
+    // the front of the bar from the first tap (boost, the
+    // last step of computeSuggestions), and at count >= 2
+    // it FIRES on its own — but only where the shipped
+    // judge already agreed the word was an unexplained
+    // typo and merely declined to guess (a candidate-stage
+    // refusal). His history may override a margin, never
+    // a guard: the fire re-checks validity in full, and a
+    // word in My Words is never changed (Principle #1).
+    // Undoing a memory fire erases and BANS the pairing
+    // (bk_pairban_v1) without touching noCorrect — he
+    // rejected this pairing, not the word. Design:
+    // corrector-lab/pair_memory_design.md; simulation:
+    // pair_memory_sim.py (21/21).
+    private let pairFireK = 2
+    private let pairMaxPairs = 300
+    private let pairMaxPerTyped = 3
+    private let pairMaxBan = 500
+
+    private func pairKey(typedFold fw: String, chosenFold fc: String) -> String {
+        fw + "\u{1}" + fc
+    }
+
+    private func savePairCounts() {
+        wordStore.set(pairCounts, forKey: pairCountsKey)
+        wordStore.set(pairSeen, forKey: pairSeenKey)
+    }
+
+    private func savePairBan() {
+        wordStore.set(pairBan, forKey: pairBanKey)
+    }
+
+    private var pairTotalPairs: Int {
+        pairCounts.values.reduce(0) { $0 + $1.count }
+    }
+
+    /// Design §1.2: the surface the store records for a
+    /// tapped chip — a My Words surface with the same fold
+    /// wins (its surface is law), else the dictionary
+    /// surface with the same fold whose lowercase form is
+    /// the tapped form lowercased, else the tapped surface
+    /// verbatim. Chips wear the typed case (a sentence
+    /// start hands us "Cuando" for "cuando"); the store
+    /// keeps the canonical surface, so the fire never has
+    /// to guess what case the target really wears.
+    private func pairCanonicalSurface(_ chosen: String) -> String {
+        let fc = fold(chosen)
+        if let p = personal.first(where: { fold($0) == fc }) { return p }
+        if let sibs = foldedSiblings[fc],
+           let s = sibs.first(where: { $0.lowercased() == chosen.lowercased() }) {
+            return s
+        }
+        return chosen
+    }
+
+    /// The memorised target for a folded typed form:
+    /// highest count wins, ties break by the most recent
+    /// tap. Banned pairings are invisible here.
+    private func pairBest(forFold fw: String) -> (surface: String, count: Int)? {
+        guard let bucket = pairCounts[fw] else { return nil }
+        let live = bucket.filter {
+            !pairBan.contains(pairKey(typedFold: fw, chosenFold: fold($0.key)))
+        }
+        guard !live.isEmpty else { return nil }
+        let best = live.max { a, b in
+            if a.value != b.value { return a.value < b.value }
+            let sa = pairSeen[pairKey(typedFold: fw, chosenFold: fold(a.key))] ?? 0
+            let sb = pairSeen[pairKey(typedFold: fw, chosenFold: fold(b.key))] ?? 0
+            return sa < sb
+        }!
+        return (best.key, best.value)
+    }
+
+    /// Design §2.3: weakest first — lowest count, then
+    /// oldest last-used. A pair at count >= K is armed
+    /// (load-bearing) and is evicted only when every
+    /// stored pair is armed.
+    private func pairEvictionLess(_ a: (armed: Bool, count: Int, seen: Double),
+                                  _ b: (armed: Bool, count: Int, seen: Double)) -> Bool {
+        if a.armed != b.armed { return !a.armed }
+        if a.count != b.count { return a.count < b.count }
+        return a.seen < b.seen
+    }
+
+    private func evictWeakestPair(inBucket fw: String) {
+        guard let bucket = pairCounts[fw], !bucket.isEmpty else { return }
+        var victim: (surface: String, order: (armed: Bool, count: Int, seen: Double))? = nil
+        for (surface, count) in bucket {
+            let order = (armed: count >= pairFireK, count: count,
+                         seen: pairSeen[pairKey(typedFold: fw, chosenFold: fold(surface))] ?? 0)
+            if let v = victim, !pairEvictionLess(order, v.order) { continue }
+            victim = (surface, order)
+        }
+        guard let v = victim else { return }
+        var b = bucket
+        b.removeValue(forKey: v.surface)
+        if b.isEmpty { pairCounts.removeValue(forKey: fw) } else { pairCounts[fw] = b }
+        pairSeen.removeValue(forKey: pairKey(typedFold: fw, chosenFold: fold(v.surface)))
+    }
+
+    private func evictWeakestPairGlobal() {
+        var victim: (fw: String, surface: String,
+                     order: (armed: Bool, count: Int, seen: Double))? = nil
+        for (fw, bucket) in pairCounts {
+            for (surface, count) in bucket {
+                let order = (armed: count >= pairFireK, count: count,
+                             seen: pairSeen[pairKey(typedFold: fw, chosenFold: fold(surface))] ?? 0)
+                if let v = victim, !pairEvictionLess(order, v.order) { continue }
+                victim = (fw, surface, order)
+            }
+        }
+        guard let v = victim else { return }
+        var bucket = pairCounts[v.fw]!
+        bucket.removeValue(forKey: v.surface)
+        if bucket.isEmpty { pairCounts.removeValue(forKey: v.fw) }
+        else { pairCounts[v.fw] = bucket }
+        pairSeen.removeValue(forKey: pairKey(typedFold: v.fw, chosenFold: fold(v.surface)))
+    }
+
+    /// Design §1: the counting point. Called from
+    /// chipTapped's generic branch ONLY (the emoji slot,
+    /// emoji search, undo and glide branches all return
+    /// before it), before the typed form is deleted.
+    /// Fold-equal taps (accent choices — the tilde
+    /// system's jurisdiction — and the tap-to-save chip),
+    /// pure completions and sub-3-letter typed forms
+    /// never count; a banned pairing is dropped on the
+    /// floor, so no invisible state rebuilds. Counting is
+    /// NOT gated by the Corrector switch: the counts are
+    /// behaviour data, like the bigram counts.
+    private func notePairTap(typed: String, chosen: String) {
+        guard typed.count >= 3 else { return }
+        let fw = fold(typed)
+        let rawFold = fold(chosen)
+        guard rawFold != fw else { return }
+        guard !rawFold.hasPrefix(fw) else { return }
+        let surface = pairCanonicalSurface(chosen)
+        let key = pairKey(typedFold: fw, chosenFold: fold(surface))
+        guard !pairBan.contains(key) else { return }
+        if pairCounts[fw]?[surface] == nil {
+            if (pairCounts[fw]?.count ?? 0) >= pairMaxPerTyped {
+                evictWeakestPair(inBucket: fw)
+            }
+            if pairTotalPairs >= pairMaxPairs {
+                evictWeakestPairGlobal()
+            }
+        }
+        var bucket = pairCounts[fw] ?? [:]
+        bucket[surface, default: 0] += 1
+        pairCounts[fw] = bucket
+        pairSeen[key] = Date().timeIntervalSince1970
+        savePairCounts()
+    }
+
+    /// Design §3.1: the boost — the last step of
+    /// computeSuggestions. A My Words typed form is
+    /// never boosted (rail R2); the memorised target is
+    /// pinned to the front of the pool output regardless
+    /// of score. updateSuggestions' own prepends (undo
+    /// offer, quoted verbatim word) still land in front
+    /// of it, exactly as shipped.
+    private func pairMemoryBoost(_ list: [String], typedFold fp: String) -> [String] {
+        if personal.contains(where: { fold($0) == fp }) { return list }
+        guard let hit = pairBest(forFold: fp), hit.count >= 1 else { return list }
+        var out = list.filter { fold($0) != fold(hit.surface) }
+        out.insert(hit.surface, at: 0)
+        return Array(out.prefix(8))
+    }
+
+    /// Design §3.2: the fire. Consulted only on a
+    /// candidate-stage refusal; validity is re-checked
+    /// in full before firing (the engine's guard order
+    /// must never become memory's loophole), and the
+    /// capitalisation is autoFix's own tail rule applied
+    /// to the canonical surface.
+    private func pairMemoryFire(for w: String) -> String? {
+        let fw = fold(w)
+        guard w.count >= 4 else { return nil }
+        if w == w.uppercased() { return nil }
+        if foldedESSet.contains(fw) || foldedENSet.contains(fw) { return nil }
+        if foldedSeeds.contains(fw) { return nil }
+        if personal.contains(where: { fold($0) == fw }) { return nil }
+        if noCorrect.contains(fw) { return nil }
+        guard let hit = pairBest(forFold: fw), hit.count >= pairFireK else { return nil }
+        var fixed = hit.surface
+        if let first = w.first, first.isUppercase {
+            fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
+        }
         return fixed
+    }
+
+    /// Design §4: an undone pair-memory fire erases the
+    /// pairing and bans it (FIFO-capped) — and does NOT
+    /// touch noCorrect. A different target for the same
+    /// typed form stays pairable; only this pairing dies.
+    private func pairMemoryBan(key: String) {
+        let parts = key.split(separator: "\u{1}", omittingEmptySubsequences: false)
+        if parts.count == 2 {
+            let fw = String(parts[0]), fc = String(parts[1])
+            if var bucket = pairCounts[fw] {
+                for s in bucket.keys.filter({ fold($0) == fc }) {
+                    bucket.removeValue(forKey: s)
+                    pairSeen.removeValue(forKey: pairKey(typedFold: fw, chosenFold: fold(s)))
+                }
+                if bucket.isEmpty { pairCounts.removeValue(forKey: fw) }
+                else { pairCounts[fw] = bucket }
+            }
+            pairSeen.removeValue(forKey: key)
+            savePairCounts()
+        }
+        if !pairBan.contains(key) {
+            pairBan.append(key)
+            while pairBan.count > pairMaxBan { pairBan.removeFirst() }
+            savePairBan()
+        }
     }
 
     /// v0.42i (Brian): the missing-tilde fix. The corrector
@@ -2486,7 +2765,11 @@ class KeyboardViewController: UIInputViewController {
             }
             if out.count >= 8 { break }
         }
-        return Array(out.prefix(8))
+        // v0.47i (pair memory): the boost is the LAST step
+        // — the memorised target is pinned to the front of
+        // this list before updateSuggestions prepends
+        // anything of its own (design §3.1).
+        return pairMemoryBoost(Array(out.prefix(8)), typedFold: fp)
     }
 
     /// v0.34i: folded form -> its dictionary surfaces, for words
@@ -2821,17 +3104,26 @@ class KeyboardViewController: UIInputViewController {
             // two-word string (which could never match again).
             let undoForms = pendingUndoForms
             pendingUndoForms = nil
+            // v0.47i: a pair-memory fire's undo carries the
+            // pair key instead — it erases and bans the
+            // pairing and never touches noCorrect.
+            let undoPairKey = pendingPairKey
+            pendingPairKey = nil
             for _ in 0..<(u.corrected.count + 1) { textDocumentProxy.deleteBackward() }
             textDocumentProxy.insertText(u.original)
             learn(u.original)
             noteCompleted(u.original)
-            if let undoForms = undoForms {
-                for f in undoForms { noCorrect.insert(f) }
+            if let undoPairKey = undoPairKey {
+                pairMemoryBan(key: undoPairKey)
             } else {
-                noCorrect.insert(fold(u.original))
+                if let undoForms = undoForms {
+                    for f in undoForms { noCorrect.insert(f) }
+                } else {
+                    noCorrect.insert(fold(u.original))
+                }
+                wordStore.set(Array(noCorrect), forKey: noCorrectKey)
+                UserDefaults.standard.set(Array(noCorrect), forKey: noCorrectKey)
             }
-            wordStore.set(Array(noCorrect), forKey: noCorrectKey)
-            UserDefaults.standard.set(Array(noCorrect), forKey: noCorrectKey)
             textDocumentProxy.insertText(" ")
             lastSpaceAt = Date()
             autoShiftIfNeeded()
@@ -2843,6 +3135,12 @@ class KeyboardViewController: UIInputViewController {
         // typed (and no dictionary knows it), the tap also saves
         // it to My Words — see isSaveable.
         let saveable = isSaveable(currentSuggestions[i], typed: localWord + editSuffix)
+        // v0.47i (pair memory): count this correction tap
+        // NOW, while the typed form is still intact — the
+        // branches above (emoji search, emoji slot, glide,
+        // undo) all returned earlier, so only genuine word
+        // chips reach this point (design §1).
+        notePairTap(typed: localWord + editSuffix, chosen: currentSuggestions[i])
         var savedWord: String? = nil
         var word = currentSuggestions[i]
         // v0.30i: replacing a word he went back INTO — step over the
@@ -3198,7 +3496,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.46i Cercanas", "")
+        flashBar("MyKeys v0.47i Memoria", "")
     }
 
     @objc private func popupToggleTapped() {
@@ -3910,7 +4208,7 @@ class KeyboardViewController: UIInputViewController {
             out = (shift == .off) ? text.lowercased() : text.uppercased()
         }
         textDocumentProxy.insertText(out)
-        if out.count == 1, let oc = out.first, oc.isLetter { localWord.append(oc); pendingUndo = nil }
+        if out.count == 1, let oc = out.first, oc.isLetter { localWord.append(oc); pendingUndo = nil; pendingPairKey = nil }
         if shift == .once, text.count == 1, text.first!.isLetter {
             shift = .off
             applyShiftVisuals()   // update in place — never rebuild mid-typing
@@ -4399,6 +4697,7 @@ class KeyboardViewController: UIInputViewController {
             return
         }
         pendingUndo = nil   // v0.33i
+        pendingPairKey = nil   // v0.47i: dies with pendingUndo
         glideChips = nil; glideInserted = nil   // v0.23
         pendingVariantKey = nil; pendingBaseChar = nil   // v0.4: base char may be gone
         textDocumentProxy.deleteBackward()
