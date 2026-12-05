@@ -174,8 +174,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.59i"
-    private let versionMarker = "MyKeys v0.59i Tap"
+    private let appVersionShort = "v0.60i"
+    private let versionMarker = "MyKeys v0.60i Barra"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -3654,17 +3654,38 @@ class KeyboardViewController: UIInputViewController {
         }
         // Near-words (v0.12), priced by editCostOne instead of order.
         if prefix.count >= 3 {
-            for (i, w) in dictWords.enumerated().prefix(4000)
-            where !dictFolded[i].hasPrefix(fp) {
-                if let cost = editCostOne(fp, dictFolded[i]) {
-                    addToPool(w, freqScore(i, dictWords.count) - cost + contextBonus(w))
+            // v0.60i (lab entry #26, variant B — the avanzada
+            // case): when the typed word is KNOWN — its fold
+            // lives in either dictionary, the seeds or My Words
+            // (isKnownWord) — the two dictionary near-word scans
+            // below are skipped whole. Every entry they can add
+            // is by construction exactly one edit from the typed
+            // fold: a sibling chip parked beside a word that is
+            // already right, one thumb-graze from replacing it
+            // with no autoFix and no undo chip. The census put
+            // that exposure at 83.9% of ES tokens (72.5% EN);
+            // the rule removes the dict-near share of it
+            // entirely. NOT filtered, by the same entry:
+            // completions, the tilde twin, checker guesses,
+            // learned words, the emoji slot, the quoted chip —
+            // and the seed/personal near channel below (his
+            // words stay king). For UNKNOWN typed words the bar
+            // behaves exactly as before: their corrections live
+            // in this channel.
+            let typedKnown = isKnownWord(prefix)
+            if !typedKnown {
+                for (i, w) in dictWords.enumerated().prefix(4000)
+                where !dictFolded[i].hasPrefix(fp) {
+                    if let cost = editCostOne(fp, dictFolded[i]) {
+                        addToPool(w, freqScore(i, dictWords.count) - cost + contextBonus(w))
+                    }
                 }
-            }
-            if lang == "bi" {
-                for (i, w) in WordLists.en.enumerated().prefix(4000)
-                where !foldedEN[i].hasPrefix(fp) {
-                    if let cost = editCostOne(fp, foldedEN[i]) {
-                        addToPool(w, freqScore(i, WordLists.en.count) - cost + contextBonus(w))
+                if lang == "bi" {
+                    for (i, w) in WordLists.en.enumerated().prefix(4000)
+                    where !foldedEN[i].hasPrefix(fp) {
+                        if let cost = editCostOne(fp, foldedEN[i]) {
+                            addToPool(w, freqScore(i, WordLists.en.count) - cost + contextBonus(w))
+                        }
                     }
                 }
             }
