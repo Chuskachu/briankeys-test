@@ -1908,6 +1908,26 @@ class KeyboardViewController: UIInputViewController {
         return n
     }
 
+    /// v0.56i (Corrector Lab Phase 6, LABLOG entry #23):
+    /// the HAND LIST of folded forms that are not words,
+    /// however the frequency lists spell them — today
+    /// exactly one: "ek", a noise entry in BOTH lists
+    /// (ES rank 44,752 / EN rank 34,720) that the
+    /// dictionary guard was mistaking for a real word.
+    /// This is the tilde patch's shape — named forms
+    /// only, never a rank rule — and ONLY the short-word
+    /// stage below reads it: a listed form may enter
+    /// that stage's candidate field despite appearing in
+    /// the dictionary sets, and there it alone gets the
+    /// photo-finish branch. The main fixer, the pair
+    /// stage, the patterns, pair memory and the
+    /// suggestion bar never see this list. Any future
+    /// form enters by this same list and gets the same
+    /// measured rule (entry #23: the scoped package's
+    /// measured cost was exactly zero everywhere, and
+    /// ek -> el fires in Brian's real frame).
+    private let nonWordForms: Set<String> = ["ek"]
+
     /// v0.52i (Corrector Lab Phase 4, LABLOG entries #15
     /// and #20): fixes for SHORT words — 2-3 letters that
     /// are not words at all. The main fixer above refuses
@@ -1961,7 +1981,25 @@ class KeyboardViewController: UIInputViewController {
     /// "she" (37.16) is not in the field at all, so
     /// "que" (37.17) faces "he" — a form of both
     /// languages, never filtered — and clears it by
-    /// 4.38. All-caps short forms are refused, as
+    /// 4.38. v0.56i (Phase 6, entry #23) adds the ek
+    /// package, scoped to the hand list above: a listed
+    /// form skips the dictionary-set guard (the stage's
+    /// other guards — never-correct, seeds, My Words,
+    /// completed-twice, all-caps — still apply in full),
+    /// and when its post-gate top-two gap is a true
+    /// photo-finish (< 1.0) the margin is not judged at
+    /// all: the bigram ratio decides instead, at R50 —
+    /// the seat (leader or runner-up) with the higher
+    /// pair count after the previous word fires iff its
+    /// count beats the rival's by 50x (an unattested
+    /// rival counts as 1; both-zero and no-previous-word
+    /// stay silent). The general photo-finish rule was
+    /// REJECTED at every ratio (its wrongs rise under
+    /// both framings); behind the hand-list door its
+    /// measured cost was exactly zero on the bench, the
+    /// valid forms, both corpora, the cases and the
+    /// guards. Every unlisted form sees the shipped
+    /// stage unchanged. All-caps short forms are refused, as
     /// everywhere else in this keyboard (acronyms are
     /// intentions, not typos) — a suppress-only guard the
     /// lab's lowercase bench never exercised.
@@ -1997,7 +2035,14 @@ class KeyboardViewController: UIInputViewController {
         guard w.count >= 2, w.count <= 3 else { return nil }
         if w == w.uppercased(), w != w.lowercased() { return nil }
         guard !noCorrect.contains(fw) else { return nil }
-        guard !foldedESSet.contains(fw), !foldedENSet.contains(fw) else { return nil }
+        // v0.56i: a hand-listed non-word (nonWordForms)
+        // is NOT valid, however the lists spell it — it
+        // alone skips the dictionary-set guard. Every
+        // other guard in this stage still applies to it.
+        let handListed = nonWordForms.contains(fw)
+        if !handListed {
+            guard !foldedESSet.contains(fw), !foldedENSet.contains(fw) else { return nil }
+        }
         guard !foldedSeeds.contains(fw) else { return nil }
         guard !personal.contains(where: { fold($0) == fw }) else { return nil }
         for (surface, count) in learned where count >= 2 && fold(surface) == fw { return nil }
@@ -2040,6 +2085,44 @@ class KeyboardViewController: UIInputViewController {
         let bestFold = fold(best.word)
         let rivals = scored.filter { fold($0.word) != bestFold }
         let runnerUp = rivals.map { $0.score }.max() ?? -1000
+        // v0.56i: the photo-finish branch, active ONLY
+        // for a hand-listed typed form (today: ek). When
+        // its post-gate top-two gap is < 1.0 the margin
+        // is not judged; the bigram ratio at R50 decides
+        // instead — the seat with the higher pair count
+        // after the previous word fires iff its count
+        // beats the rival's by 50x (an unattested rival
+        // counts as 1, both-zero stays silent, and with
+        // no previous word there is nothing to judge).
+        // For ek the seats coincide: el leads ei on
+        // score (the 0.67 gap that locked it out) and on
+        // count after "con" (30,349 vs 381 in the full
+        // table; on device the rival reads 0, which only
+        // widens the ratio). Unlisted forms never enter
+        // this branch and see the shipped stage below,
+        // byte for byte.
+        if handListed, best.score - runnerUp < 1.0,
+           let prev = prev,
+           let runnerWord = rivals.filter({ $0.score == runnerUp })
+                                  .map({ $0.word }).max() {
+            let pf = fold(prev)
+            let cw = bigramPairCount(pf, bestFold)
+            let cr = bigramPairCount(pf, fold(runnerWord))
+            if cw != 0 || cr != 0 {
+                let fitIsBest = cw >= cr
+                let fitCount = fitIsBest ? cw : cr
+                let rivalCount = fitIsBest ? cr : cw
+                if Double(fitCount) >= 50.0 * Double(max(rivalCount, 1)) {
+                    var fixed = fitIsBest ? best.word : runnerWord
+                    // Keep his capitalisation.
+                    if let first = w.first, first.isUppercase {
+                        fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
+                    }
+                    return fixed
+                }
+            }
+            return nil
+        }
         guard best.score - runnerUp >= 4.0 else { return nil }
         // The context gate: the previous word, read from
         // the document exactly as the pair stage reads it.
@@ -4601,7 +4684,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.55i Bilateral", "")
+        flashBar("MyKeys v0.56i Ek", "")
     }
 
     @objc private func popupToggleTapped() {
