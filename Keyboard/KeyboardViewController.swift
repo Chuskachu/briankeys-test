@@ -174,8 +174,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.61i"
-    private let versionMarker = "MyKeys v0.61i Taps"
+    private let appVersionShort = "v0.62i"
+    private let versionMarker = "MyKeys v0.62i Datos"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -4687,8 +4687,8 @@ class KeyboardViewController: UIInputViewController {
     // frame, in keyboard-view points. The lines live in bk_taps_v1,
     // in the keyboard's own store beside the diary (the app cannot
     // read it — App Groups wall), so they leave the phone only when
-    // Brian taps a copy button himself (📋 Taps in the Words editor,
-    // or "Copiar log" in the panel, long-press 123) and pastes the
+    // Brian taps a copy button himself (📋 Data in the Words editor
+    // since v0.62i; the log panel's own Copy is gone) and pastes the
     // result to Muse. FIFO-capped at 5,000 events. His SwiftKey
     // warning stands: this is a measuring instrument, not an
     // invisible auto-tuner — any hit-zone warping
@@ -4798,9 +4798,10 @@ class KeyboardViewController: UIInputViewController {
             arranged.removeFromSuperview()
         }
         // v0.61i: no Recording toggle here any more — the
-        // recording is always on, so the panel starts at Copy.
-        variantStrip.addArrangedSubview(stripButton("📋 Copy (\(logCount))", #selector(logCopyTapped)))
-        variantStrip.addArrangedSubview(stripButton("🗑 Erase", #selector(logClearTapped)))
+        // recording is always on. v0.62i (Brian): no Copy /
+        // Erase here either — the data leaves through the
+        // Words editor's single 📋 Data button, and its
+        // 🗑 Data is the diagnostics family's only clear.
         variantStrip.addArrangedSubview(stripButton(
             lang == "en" ? "🌐 EN" : lang == "bi" ? "🌐 ES+EN" : "🌐 ES", #selector(langToggleTapped)))
         variantStrip.addArrangedSubview(stripButton("🎨 Editor", #selector(editorTapped)))
@@ -4815,8 +4816,9 @@ class KeyboardViewController: UIInputViewController {
 
         // v0.11 (Brian): the switches moved INTO the visual editor
         // (next button) — the app's Opciones page could not reach the
-        // keyboard without the shared drawer. This panel keeps the log
-        // tools, the language flip and the way into the editor.
+        // keyboard without the shared drawer. This panel keeps the
+        // language flip and the way into the editor (the log tools
+        // left in v0.62i — see the note above).
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
@@ -5355,7 +5357,16 @@ class KeyboardViewController: UIInputViewController {
     /// counters); orphan lines (rotation ate a header)
     /// export under one S? group, with the speed block
     /// too when exactly one aggregate is unattributed.
-    @objc private func diaryCopyTapped() {
+    ///
+    /// v0.62i (Brian): ONE 📋 Data button copies the diary
+    /// AND the taps together — they always travel as a
+    /// pair, so they copy as a pair: one combined header
+    /// line, then the diary export exactly as before, then
+    /// the taps export exactly as v0.61i (each keeps its
+    /// own header and session headers, so the two blocks
+    /// stay parseable and session-aligned).
+    @objc private func dataCopyTapped() {
+        flushLog()
         var groups: [(id: Int?, header: String?, lines: [String])] = []
         for line in diaryLines {
             if let id = diaryHeaderID(line) {
@@ -5408,65 +5419,69 @@ class KeyboardViewController: UIInputViewController {
         } else {
             headerLine = "# MyKeys diary · \(versionMarker) · \(firstStart ?? "—")→\(lastStart ?? "—") · \(sessionCount) sessions · \(totalW) words · \(totalF) fixes · \(totalU) undos · \(totalS) saves"
         }
-        UIPasteboard.general.string = ([headerLine] + out).joined(separator: "\n")
-        flashBar("✓ Diary copied", "\(totalW) words")
+        let diaryText = ([headerLine] + out).joined(separator: "\n")
+
+        // The taps export, exactly as v0.61i built it (its
+        // own header and ## T<n> session headers included):
+        // the recording's raw JSON lines, grouped under
+        // session headers split by the SAME 120 s gap rule
+        // the diary uses, so a taps block and a diary block
+        // align session by session.
+        func epochMs(_ line: String) -> Int? {
+            guard let r = line.range(of: "\"t\":") else { return nil }
+            let digits = line[r.upperBound...].prefix { $0.isNumber }
+            return Int(String(digits))
+        }
+        var tapsOut: [String] = []
+        var tapsSessions = 0
+        var prevMs: Int? = nil
+        var tapsFirst: String? = nil, tapsLast: String? = nil
+        for line in tapsLines {
+            if let ms = epochMs(line) {
+                if prevMs == nil || ms - prevMs! > 120_000 {
+                    tapsSessions += 1
+                    let stamp = diaryStamp(Date(timeIntervalSince1970: Double(ms) / 1000.0))
+                    tapsOut.append("## T\(tapsSessions) · \(stamp) · \(appVersionShort)")
+                    if tapsFirst == nil { tapsFirst = stamp }
+                    tapsLast = stamp
+                }
+                prevMs = ms
+            }
+            tapsOut.append(line)
+        }
+        let tapsHeaderLine: String
+        if tapsLines.isEmpty {
+            tapsHeaderLine = "# MyKeys taps · \(versionMarker) · sin registros · 0 sessions · 0 taps"
+        } else {
+            tapsHeaderLine = "# MyKeys taps · \(versionMarker) · \(tapsFirst ?? "—")→\(tapsLast ?? "—") · \(tapsSessions) sessions · \(tapsLines.count) taps"
+        }
+        let tapsText = ([tapsHeaderLine] + tapsOut).joined(separator: "\n")
+
+        let dataHeader = "# MyKeys data · \(versionMarker) · \(diaryStamp(Date()))"
+        UIPasteboard.general.string = [dataHeader, diaryText, tapsText].joined(separator: "\n")
+        flashBar("✓ Data copied", "\(totalW) words · \(tapsLines.count) taps")
     }
 
     /// Spec §3.4: clearing is his hand only — copying
     /// NEVER auto-clears, so a lost paste is re-copyable.
     /// The session-id counter keeps rising across clears
     /// (ids never repeat).
-    @objc private func diaryClearTapped() {
+    /// v0.62i (Brian): 🗑 Data is the diagnostics family's
+    /// SINGLE clear — it wipes the diary stores AND the
+    /// taps store (the log panel's Erase is gone, so this
+    /// is now the recording's only clear too).
+    @objc private func dataClearTapped() {
         diaryLines = []
         diaryAgg = [:]
         diarySessionID = 0
         diaryLastAt = nil
         wordStore.set(diaryLines, forKey: diaryKey)
         wordStore.set(diaryAgg, forKey: diaryAggKey)
-        flashBar("Diary cleared", "")
-    }
-
-    /// v0.61i: the taps export. The recording's raw JSON
-    /// lines (bk_taps_v1), grouped under session headers
-    /// split by the SAME 120 s gap rule the diary uses, so
-    /// a taps block and a diary block align session by
-    /// session — the headers carry the same minute stamps
-    /// and the same shape (## T<n> beside the diary's
-    /// ## S<n>). Recording + diary together are the
-    /// complete test data: his fingers, and the corrector's
-    /// decisions. Copying never clears.
-    @objc private func tapsCopyTapped() {
-        flushLog()
-        func epochMs(_ line: String) -> Int? {
-            guard let r = line.range(of: "\"t\":") else { return nil }
-            let digits = line[r.upperBound...].prefix { $0.isNumber }
-            return Int(String(digits))
-        }
-        var out: [String] = []
-        var sessions = 0
-        var prevMs: Int? = nil
-        var firstStamp: String? = nil, lastStamp: String? = nil
-        for line in tapsLines {
-            if let ms = epochMs(line) {
-                if prevMs == nil || ms - prevMs! > 120_000 {
-                    sessions += 1
-                    let stamp = diaryStamp(Date(timeIntervalSince1970: Double(ms) / 1000.0))
-                    out.append("## T\(sessions) · \(stamp) · \(appVersionShort)")
-                    if firstStamp == nil { firstStamp = stamp }
-                    lastStamp = stamp
-                }
-                prevMs = ms
-            }
-            out.append(line)
-        }
-        let headerLine: String
-        if tapsLines.isEmpty {
-            headerLine = "# MyKeys taps · \(versionMarker) · sin registros · 0 sessions · 0 taps"
-        } else {
-            headerLine = "# MyKeys taps · \(versionMarker) · \(firstStamp ?? "—")→\(lastStamp ?? "—") · \(sessions) sessions · \(tapsLines.count) taps"
-        }
-        UIPasteboard.general.string = ([headerLine] + out).joined(separator: "\n")
-        flashBar("✓ Taps copied", "\(tapsLines.count) taps")
+        tapsLines = []
+        logCount = 0
+        tapsDirty = 0
+        wordStore.set(tapsLines, forKey: tapsKey)
+        flashBar("🗑 Data cleared", "")
     }
 
     private func buildWordsEditor() {
@@ -5555,15 +5570,17 @@ class KeyboardViewController: UIInputViewController {
         // as the Add button. His words and his diary leave
         // the device only when HE taps one of these.
         // v0.61i: a fourth button, 📋 Taps — the recording
-        // leaves the same way. (The taps store's clear is
-        // NOT here: it stays in the log panel's 🗑 Erase,
-        // its natural home beside the other log tools, so
-        // 🗑 Diary can never wipe the recording by accident.)
+        // leaves the same way.
+        // v0.62i (Brian): 📋 Diary + 📋 Taps merge into ONE
+        // 📋 Data (they always travel together), and
+        // 🗑 Data clears both stores — the log panel's
+        // Erase is deleted, so this row is the diagnostics
+        // family's whole interface. Three buttons now.
         func diaryButton(_ title: String, _ action: Selector) -> UIButton {
             let b = UIButton(type: .system)
             b.setTitle(title, for: .normal)
             b.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
-            b.titleLabel?.adjustsFontSizeToFitWidth = true   // four across since v0.61i
+            b.titleLabel?.adjustsFontSizeToFitWidth = true   // three across since v0.62i
             b.titleLabel?.minimumScaleFactor = 0.6
             b.setTitleColor(.label, for: .normal)
             b.backgroundColor = keyColor
@@ -5574,9 +5591,8 @@ class KeyboardViewController: UIInputViewController {
         let diaryRow = editorRow(44)
         diaryRow.distribution = .fillEqually
         diaryRow.addArrangedSubview(diaryButton("📋 Words", #selector(wordsCopyTapped)))
-        diaryRow.addArrangedSubview(diaryButton("📋 Diary", #selector(diaryCopyTapped)))
-        diaryRow.addArrangedSubview(diaryButton("📋 Taps", #selector(tapsCopyTapped)))
-        diaryRow.addArrangedSubview(diaryButton("🗑 Diary", #selector(diaryClearTapped)))
+        diaryRow.addArrangedSubview(diaryButton("📋 Data", #selector(dataCopyTapped)))
+        diaryRow.addArrangedSubview(diaryButton("🗑 Data", #selector(dataClearTapped)))
 
         let doneRow = editorRow(44)
         let done = UIButton(type: .system)
@@ -5672,28 +5688,10 @@ class KeyboardViewController: UIInputViewController {
 
     // v0.61i: logToggleTapped is GONE — recording is always on,
     // there is nothing to toggle.
-
-    @objc private func logCopyTapped() {
-        flushLog()
-        hideVariants()
-        if tapsLines.isEmpty {
-            flashBar("Log empty", "")
-        } else {
-            UIPasteboard.general.string = tapsLines.joined(separator: "\n") + "\n"
-            flashBar("✓ Log copied", "\(logCount) touches")
-        }
-    }
-
-    /// v0.61i: this Erase is the taps store's ONLY clear — the
-    /// Words editor's 🗑 Diary never touches the recording.
-    @objc private func logClearTapped() {
-        tapsLines = []
-        logCount = 0
-        tapsDirty = 0
-        wordStore.set(tapsLines, forKey: tapsKey)
-        hideVariants()
-        flashBar("🗑 Log erased", "")
-    }
+    // v0.62i: logCopyTapped / logClearTapped are GONE too —
+    // Brian deleted the panel's Copy/Erase pair; the data
+    // leaves and clears only through the Words editor's
+    // 📋 Data / 🗑 Data.
 
     /// Show a two-part message in the suggestion bar for ~1.4s.
     private func flashBar(_ a: String, _ b: String) {
