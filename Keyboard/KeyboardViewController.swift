@@ -174,8 +174,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.65i"
-    private let versionMarker = "MyKeys v0.65i Final"
+    private let appVersionShort = "v0.66i"
+    private let versionMarker = "MyKeys v0.66i Cruzadas"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -1872,8 +1872,25 @@ class KeyboardViewController: UIInputViewController {
         // only needs to win by 4 — the old flat 6 was the
         // biggest single brake on dropped-letter fixes. Every
         // other kind of fix still needs 6.
+        // v0.66i (Corrector Lab Phase 8, LABLOG entry #34):
+        // a winning TRANSPOSITION fix (two adjacent letters
+        // crossed — teines for tienes, pcoo for poco) also
+        // only needs 4. The lab swept this bar both ways:
+        // raising it bought nothing (the deep crossed
+        // wrongs are other kinds' winners, unreachable from
+        // the winner's seat), and lowering it is clean to
+        // exactly 4.0 — std +8 right / +0 wrong on the
+        // instrument reading, deep byte-identical, cases
+        // and guards flat; at 3.0 a single instrument
+        // wrong (senadro) appears, so 4.0 is the last
+        // clean point. The kind bar replaces the 6.0 base
+        // here; the same-stem relief below then applies
+        // exactly as shipped, so the effective requirement
+        // is the lower of the two, never higher than
+        // either alone.
         let omissionWin = bestFold.count == fw.count + 1
-        var needed = omissionWin ? 4.0 : 6.0
+        let transpositionWin = isTransposition(fw, bestFold)
+        var needed = (omissionWin || transpositionWin) ? 4.0 : 6.0
         // v0.53i (Corrector Lab Phase 4, LABLOG entry #18;
         // Brian's ruling 2026-12-05: "the sister form beats
         // the typo"): the SAME-STEM margin rule. When the
@@ -1985,6 +2002,23 @@ class KeyboardViewController: UIInputViewController {
             n += 1
         }
         return n
+    }
+
+    /// v0.66i: true when b is a with exactly one adjacent
+    /// pair of letters swapped — the transposition shape
+    /// editCostOne prices at 5.6, and the shape whose
+    /// winners clear the 4.0 margin in autoFixDetailed
+    /// (LABLOG entry #34). Same test editCostOne runs:
+    /// equal length, exactly two differing positions,
+    /// adjacent, and each holding the other's letter.
+    private func isTransposition(_ a: String, _ b: String) -> Bool {
+        let x = Array(a), y = Array(b)
+        guard x.count == y.count else { return false }
+        var diffs: [Int] = []
+        for i in x.indices where x[i] != y[i] { diffs.append(i) }
+        guard diffs.count == 2 else { return false }
+        let i = diffs[0], j = diffs[1]
+        return j == i + 1 && x[i] == y[j] && x[j] == y[i]
     }
 
     /// v0.57i: is this scored entry a TWIN-PATH candidate
