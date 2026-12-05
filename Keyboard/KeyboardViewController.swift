@@ -174,8 +174,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.63i"
-    private let versionMarker = "MyKeys v0.63i Panel"
+    private let appVersionShort = "v0.64i"
+    private let versionMarker = "MyKeys v0.64i Amplia"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -1838,6 +1838,28 @@ class KeyboardViewController: UIInputViewController {
                     if diffs > 1 { break }
                 }
                 guard diffs == 1 else { continue }
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), dict: true)
+            }
+            // v0.64i (Corrector Lab entry #27, the ins30
+            // lever — adopted by Muse under Brian's
+            // autonomy grant): INSERTION fixes — the word
+            // he meant is one letter SHORTER than what he
+            // typed (he added a letter) — now search down
+            // to rank 30,000, the same band substitution
+            // got in v0.49i. "justamente" sits at ES rank
+            // 6,205, so juestamente used to find no
+            // candidate at all. The lab priced the trade
+            // exactly: deep corpus +118 right with wrongs
+            // flat, standard -9 right / +1 wrong, cases
+            // and guards untouched; the FULL list was
+            // rejected (deep wrongs 37 -> 47), and so was
+            // every runner-up condition. The length
+            // pre-filter mirrors the omission band above —
+            // one letter shorter — and editCostOne inside
+            // consider() decides whether the pair is truly
+            // one edit away, at the shipped 7.2 price.
+            for (rank, word) in list.enumerated() where rank >= 6000 && rank < 30000 {
+                guard word.count == fw.count - 1 else { continue }
                 consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), dict: true)
             }
         }
