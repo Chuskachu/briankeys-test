@@ -1759,7 +1759,18 @@ class KeyboardViewController: UIInputViewController {
         // swaps it, the undo chip offers his original, and
         // reverting blacklists it the same way.
         if !noCorrect.contains(fw), let p = patternContextFix(for: w, folded: fw) { return (p, .fixed) }
-        guard w.count >= 4 else { return (nil, .guardRefusal) }
+        guard w.count >= 4 else {
+            // v0.52i (Corrector Lab Phase 4, LABLOG entry
+            // #20): below the length guard, the context-
+            // gated short-word path gets its say — see
+            // shortWordFix. Any refusal there returns the
+            // same .guardRefusal this guard has always
+            // returned for short words, so pair memory and
+            // every other caller see v0.51i behaviour
+            // unless the new stage actually fires.
+            if let s = shortWordFix(for: w, folded: fw) { return (s, .fixed) }
+            return (nil, .guardRefusal)
+        }
         // All-caps words are acronyms and intentions, not typos.
         if w == w.uppercased() { return (nil, .guardRefusal) }
         // v0.42i (Brian): a word missing only its tilde folds
@@ -1861,6 +1872,94 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func autoFix(for w: String) -> String? { autoFixDetailed(for: w).fix }
+
+    /// v0.52i (Corrector Lab Phase 4, LABLOG entries #15
+    /// and #20): fixes for SHORT words — 2-3 letters that
+    /// are not words at all. The main fixer above refuses
+    /// everything under 4 letters (its length guard keeps
+    /// real short words safe), which also locked out
+    /// every short TYPO. Entry #15's standalone path could
+    /// not separate its fires (21 right / 16 wrong); entry
+    /// #20 found the separator: CONTEXT. The adopted
+    /// configuration, ported as measured:
+    ///   - the typed form must be invalid EVERYWHERE:
+    ///     neither dictionary, not a seed, not one of his
+    ///     words, not a word he has completed twice, not
+    ///     on his never-correct list (valid short words —
+    ///     sol, mar, red — never reach the candidate stage
+    ///     at all; the lab counted 0 violations on all
+    ///     4,212 valid 2-3 letter forms);
+    ///   - candidates are the one-edit neighbours in the
+    ///     top 2000 of each list (his seeds and My Words
+    ///     at their usual bases, as the lab's stage
+    ///     considers them), priced with editCostOne, and
+    ///     the winner must clear the NORMAL margin (6.0)
+    ///     over the runner-up;
+    ///   - AND the winner must be confirmed by the
+    ///     sentence: its bigram count after the previous
+    ///     word (the same seed + learned count the pair
+    ///     stage's context term uses) must beat the
+    ///     runner-up's by 10x — an unattested rival counts
+    ///     as 1, so a lone winner needs at least 10
+    ///     attestations, and when NEITHER side is attested
+    ///     the path stays silent.
+    /// The flagship "qhe" still does NOT fire: que beats
+    /// she by 0.01, so it dies at the margin before
+    /// context is ever consulted — entry #20 leaves it
+    /// open by measurement, and this port changes nothing
+    /// to force it. All-caps short forms are refused, as
+    /// everywhere else in this keyboard (acronyms are
+    /// intentions, not typos) — a suppress-only guard the
+    /// lab's lowercase bench never exercised.
+    private func shortWordFix(for w: String, folded fw: String) -> String? {
+        guard w.count >= 2, w.count <= 3 else { return nil }
+        if w == w.uppercased(), w != w.lowercased() { return nil }
+        guard !noCorrect.contains(fw) else { return nil }
+        guard !foldedESSet.contains(fw), !foldedENSet.contains(fw) else { return nil }
+        guard !foldedSeeds.contains(fw) else { return nil }
+        guard !personal.contains(where: { fold($0) == fw }) else { return nil }
+        for (surface, count) in learned where count >= 2 && fold(surface) == fw { return nil }
+        var scored: [(word: String, score: Double)] = []
+        func consider(_ surface: String, _ base: Double) {
+            let cf = fold(surface)
+            guard cf != fw, !cf.hasPrefix(fw),
+                  let cost = editCostOne(fw, cf) else { return }
+            scored.append((surface, base - cost))
+        }
+        for seed in seedWords { consider(seed, 95) }
+        for p in personal { consider(p, 90) }
+        let lists: [[String]] = lang == "en" ? [WordLists.en]
+            : lang == "bi" ? [WordLists.es, WordLists.en]
+            : [WordLists.es]
+        for list in lists {
+            for (rank, word) in list.prefix(2000).enumerated() {
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
+            }
+        }
+        guard let best = scored.max(by: { $0.score < $1.score }) else { return nil }
+        let bestFold = fold(best.word)
+        let rivals = scored.filter { fold($0.word) != bestFold }
+        let runnerUp = rivals.map { $0.score }.max() ?? -1000
+        guard best.score - runnerUp >= 6.0 else { return nil }
+        // The context gate: the previous word, read from
+        // the document exactly as the pair stage reads it.
+        guard let prev = previousWord(before: w) else { return nil }
+        let pf = fold(prev)
+        let cw = bigramPairCount(pf, bestFold)
+        // The runner-up's identity, the lab's way: among
+        // the rivals tied at the runner-up score, the
+        // surface its max() names.
+        let runnerWord = rivals.filter { $0.score == runnerUp }.map { $0.word }.max()
+        let cr = runnerWord.map { bigramPairCount(pf, fold($0)) } ?? 0
+        if cw == 0 && cr == 0 { return nil }
+        guard Double(cw) >= 10.0 * Double(max(cr, 1)) else { return nil }
+        var fixed = best.word
+        // Keep his capitalisation.
+        if let first = w.first, first.isUppercase {
+            fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
+        }
+        return fixed
+    }
 
     // MARK: - v0.47i: pair memory (Corrector Lab, Phase 3)
     //
@@ -4399,7 +4498,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.51i Tocar", "")
+        flashBar("MyKeys v0.52i Cortas", "")
     }
 
     @objc private func popupToggleTapped() {
