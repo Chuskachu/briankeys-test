@@ -1928,8 +1928,9 @@ class KeyboardViewController: UIInputViewController {
     ///     top 2000 of each list (his seeds and My Words
     ///     at their usual bases, as the lab's stage
     ///     considers them), priced with editCostOne, and
-    ///     the winner must clear the NORMAL margin (6.0)
-    ///     over the runner-up;
+    ///     the winner must clear the margin (4.0 since
+    ///     v0.54i, behind the language gate below) over
+    ///     the runner-up;
     ///   - AND the winner must be confirmed by the
     ///     sentence: its bigram count after the previous
     ///     word (the same seed + learned count the pair
@@ -1938,14 +1939,60 @@ class KeyboardViewController: UIInputViewController {
     ///     as 1, so a lone winner needs at least 10
     ///     attestations, and when NEITHER side is attested
     ///     the path stays silent.
-    /// The flagship "qhe" still does NOT fire: que beats
-    /// she by 0.01, so it dies at the margin before
-    /// context is ever consulted — entry #20 leaves it
-    /// open by measurement, and this port changes nothing
-    /// to force it. All-caps short forms are refused, as
+    /// v0.54i (Phase 6, LABLOG entry #21) adds the
+    /// SENTENCE-LANGUAGE GATE before the rivalry is
+    /// judged: the sentence's dominant language is voted
+    /// by the split guard's own rank vote
+    /// (pairDominantLang), and a DICTIONARY candidate
+    /// assigned solely to the OTHER language leaves the
+    /// field — his seeds and My Words are never filtered.
+    /// Belonging is the split guard's test (rank <= 3000
+    /// in one list and better than in the other; equal
+    /// ranks mean both), with four assignments fixed by
+    /// the authorities (RAE/Oxford/Cambridge, SOURCES.md):
+    /// she is English only, que is Spanish only, he and
+    /// a live in both. A candidate assigned to neither
+    /// list (the ek class: noise in both) is never
+    /// filtered. Behind the gate the margin is 4.0, not
+    /// 6.0 — the two changes are one configuration,
+    /// measured together: short bench 35 right / 1 wrong,
+    /// zero violations on the valid forms. That is what
+    /// finally separates "qhe": in a Spanish sentence
+    /// "she" (37.16) is not in the field at all, so
+    /// "que" (37.17) faces "he" — a form of both
+    /// languages, never filtered — and clears it by
+    /// 4.38. All-caps short forms are refused, as
     /// everywhere else in this keyboard (acronyms are
     /// intentions, not typos) — a suppress-only guard the
     /// lab's lowercase bench never exercised.
+    /// Which language a short-stage DICTIONARY candidate
+    /// belongs to, for the v0.54i gate: the lab's
+    /// cand_lang (experiments21). The authority overrides
+    /// first — she has no RAE entry at all and is the
+    /// English pronoun in Oxford/Cambridge; que is the
+    /// Spanish conjunction/relative; he is a real form in
+    /// BOTH (haber, DLE conjugation table; the English
+    /// pronoun); a is the Spanish preposition and the
+    /// English article. Otherwise the split guard's own
+    /// belonging test over the per-language ranks: rank
+    /// <= 3000 in one list and strictly better than in
+    /// the other assigns that language; equal ranks at
+    /// <= 3000 assign both; anything else is unassigned
+    /// (the ek class) and is never filtered.
+    private func shortCandLang(_ cf: String) -> Set<String> {
+        switch cf {
+        case "she": return ["en"]
+        case "que": return ["es"]
+        case "he", "a": return ["es", "en"]
+        default: break
+        }
+        let rES = pairRankES[cf] ?? Int.max
+        let rEN = pairRankEN[cf] ?? Int.max
+        if rES == rEN { return rES <= 3000 ? ["es", "en"] : [] }
+        if rES < rEN { return rES <= 3000 ? ["es"] : [] }
+        return rEN <= 3000 ? ["en"] : []
+    }
+
     private func shortWordFix(for w: String, folded fw: String) -> String? {
         guard w.count >= 2, w.count <= 3 else { return nil }
         if w == w.uppercased(), w != w.lowercased() { return nil }
@@ -1954,31 +2001,49 @@ class KeyboardViewController: UIInputViewController {
         guard !foldedSeeds.contains(fw) else { return nil }
         guard !personal.contains(where: { fold($0) == fw }) else { return nil }
         for (surface, count) in learned where count >= 2 && fold(surface) == fw { return nil }
-        var scored: [(word: String, score: Double)] = []
-        func consider(_ surface: String, _ base: Double) {
+        var scored: [(word: String, score: Double, dict: Bool)] = []
+        func consider(_ surface: String, _ base: Double, dict: Bool) {
             let cf = fold(surface)
             guard cf != fw, !cf.hasPrefix(fw),
                   let cost = editCostOne(fw, cf) else { return }
-            scored.append((surface, base - cost))
+            scored.append((surface, base - cost, dict))
         }
-        for seed in seedWords { consider(seed, 95) }
-        for p in personal { consider(p, 90) }
+        for seed in seedWords { consider(seed, 95, dict: false) }
+        for p in personal { consider(p, 90, dict: false) }
         let lists: [[String]] = lang == "en" ? [WordLists.en]
             : lang == "bi" ? [WordLists.es, WordLists.en]
             : [WordLists.es]
         for list in lists {
             for (rank, word) in list.prefix(2000).enumerated() {
-                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), dict: true)
+            }
+        }
+        // v0.54i: the sentence-language gate, applied to
+        // the candidate field BEFORE the rivalry is
+        // judged. The previous word is read from the
+        // document exactly as the pair stage reads it; it
+        // also votes alone when the sentence offers
+        // nothing (pairDominantLang's own fallback). No
+        // decided language -> nothing is filtered. Only
+        // dictionary candidates can leave; a candidate
+        // assigned to both languages, or to neither, is
+        // never filtered.
+        let prev = previousWord(before: w)
+        if let dom = pairDominantLang(before: w, prev: prev) {
+            scored = scored.filter { e in
+                guard e.dict else { return true }
+                let langs = shortCandLang(fold(e.word))
+                return langs.count != 1 || langs.contains(dom)
             }
         }
         guard let best = scored.max(by: { $0.score < $1.score }) else { return nil }
         let bestFold = fold(best.word)
         let rivals = scored.filter { fold($0.word) != bestFold }
         let runnerUp = rivals.map { $0.score }.max() ?? -1000
-        guard best.score - runnerUp >= 6.0 else { return nil }
+        guard best.score - runnerUp >= 4.0 else { return nil }
         // The context gate: the previous word, read from
         // the document exactly as the pair stage reads it.
-        guard let prev = previousWord(before: w) else { return nil }
+        guard let prev = prev else { return nil }
         let pf = fold(prev)
         let cw = bigramPairCount(pf, bestFold)
         // The runner-up's identity, the lab's way: among
@@ -4533,7 +4598,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.53i Hermanas", "")
+        flashBar("MyKeys v0.54i Idioma", "")
     }
 
     @objc private func popupToggleTapped() {
