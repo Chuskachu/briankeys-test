@@ -1732,6 +1732,12 @@ class KeyboardViewController: UIInputViewController {
         // check runs FIRST (the never-correct list still wins:
         // undoing a tilde swap blacklists the word for good).
         if !noCorrect.contains(fw), let t = tildeFix(for: w, folded: fw) { return (t, .fixed) }
+        // v0.50i (Corrector Lab Phase 4, LABLOG entry
+        // #16): the scrambled-twin stage — exactly where
+        // the lab puts it, after tildeFix and before the
+        // valid-word guard that would otherwise protect
+        // the English reading. See scrambledTwinFix.
+        if !noCorrect.contains(fw), let t = scrambledTwinFix(for: w, folded: fw) { return (t, .fixed) }
         if foldedESSet.contains(fw) || foldedENSet.contains(fw) { return (nil, .guardRefusal) }
         if foldedSeeds.contains(fw) { return (nil, .guardRefusal) }
         if personal.contains(where: { fold($0) == fw }) { return (nil, .guardRefusal) }
@@ -2128,6 +2134,40 @@ class KeyboardViewController: UIInputViewController {
         return fixed
     }
 
+    /// v0.50i (Corrector Lab Phase 4 — LABLOG entry #16;
+    /// engine_v2.scrambled_tilde_fix, translated line for
+    /// line): a word whose capitals are SCRAMBLED — some
+    /// uppercase beyond the first letter, but not
+    /// all-caps — is a typo by definition; no deliberate
+    /// capitalisation looks like that. For a word of the
+    /// EN-twin class (BigramData.twinClass: the folded
+    /// form is itself an English word whose only Spanish
+    /// surface bears the tilde), the English reading the
+    /// valid-word guard protects loses its rationale, so
+    /// the stage swaps in the accented twin,
+    /// ALL-LOWERCASE — his case is noise and the fix
+    /// does not try to preserve it (versiOn -> versión).
+    /// Everything the tilde patch and tildeFix already
+    /// reach stays theirs: this stage runs after them
+    /// and only adds the twin class. Exclusions mirror
+    /// theirs: My Words, the seeds, the never-correct
+    /// list (checked at the call site) and the
+    /// lowercase-only patch set — a scrambled moNtana
+    /// keeps the US state's reading. Bench: 58 rows,
+    /// the 9 twin positives pass only with the stage
+    /// on, and the corpora stay identical to the
+    /// shipped record.
+    private func scrambledTwinFix(for w: String, folded fw: String) -> String? {
+        if w == w.uppercased() { return nil }
+        if !w.dropFirst().contains(where: { $0.isUppercase }) { return nil }
+        if personal.contains(where: { fold($0) == fw }) { return nil }
+        let typed = w.lowercased()
+        if seedWords.contains(typed) { return nil }
+        if Self.tildePatchLowercaseOnly.contains(typed) { return nil }
+        guard let twin = BigramData.twinClass[fw] else { return nil }
+        return twin.lowercased()
+    }
+
     // MARK: - v0.48i: context patterns (Corrector Lab Phase 3)
 
     /// v0.48i (Corrector Lab Phase 3 — patterns_v1.py is the
@@ -2150,6 +2190,10 @@ class KeyboardViewController: UIInputViewController {
     /// only — Corrector Lab Phase 4, LABLOG entry #15)
     /// and the marked-token reader its question frame
     /// needs.
+    /// v0.50i adds pattern 4 (determiner-twin — Corrector
+    /// Lab Phase 4, LABLOG entry #16), the lowercase
+    /// road into the same EN-twin class the scrambled
+    /// stage in autoFixDetailed reads.
 
     /// The folded tokens before the just-completed word,
     /// in order — the patterns' only window on the
@@ -2210,7 +2254,8 @@ class KeyboardViewController: UIInputViewController {
 
     /// The stage: pattern 1, then pattern 2, then
     /// pattern 3 — the lab's pattern_context order, with
-    /// como admitted in v0.49i. Returns the swapped
+    /// como admitted in v0.49i — then pattern 4, the
+    /// determiner-twin (v0.50i). Returns the swapped
     /// surface or nil.
     private func patternContextFix(for w: String, folded fw: String) -> String? {
         if personal.contains(where: { fold($0) == fw }) { return nil }
@@ -2220,6 +2265,7 @@ class KeyboardViewController: UIInputViewController {
         if let r = patternSubjunctive(prev: prev, typed: w) { return r }
         if let r = patternAgreement(prev: prev, typed: w) { return r }
         if let r = patternComo(typed: w) { return r }
+        if let r = patternDeterminerTwin(prev: prev, typed: w) { return r }
         return nil
     }
 
@@ -2405,6 +2451,36 @@ class KeyboardViewController: UIInputViewController {
             }
         }
         return nil
+    }
+
+    /// PATTERN 4 — determiner-twin (Corrector Lab
+    /// Phase 4, LABLOG entry #16; experiments16's
+    /// pattern_determiner at its adopted set — core
+    /// articles + demonstratives + possessives, 26):
+    /// the lowercase road into the same EN-twin class
+    /// the scrambled-twin stage reads. A word of the
+    /// class typed as its plain folded form —
+    /// all-lowercase, unaccented — straight after one
+    /// of the 26 Spanish determiners
+    /// (BigramData.twinDeterminers) is the Spanish
+    /// word missing its tilde: "la version" ->
+    /// "la versión", "el ingles" -> "el inglés". The
+    /// determiner gate carries the safety, not the
+    /// class: English frames ("the version", "my
+    /// version") and bare prepositions ("a version",
+    /// "de version" — "a" is deliberately not in the
+    /// set) never fire, and the lowercase gate keeps
+    /// names and titles out ("la Version" stays).
+    /// Bench: 13/13 fires, 0 violations under the
+    /// adopted set. My Words and the never-correct
+    /// list are untouchable, as in every pattern.
+    private func patternDeterminerTwin(prev: [String], typed w: String) -> String? {
+        let fw = fold(w)
+        if personal.contains(where: { fold($0) == fw }) || noCorrect.contains(fw) { return nil }
+        guard w == w.lowercased(), fw == w else { return nil }
+        guard let twin = BigramData.twinClass[fw] else { return nil }
+        guard let last = prev.last, BigramData.twinDeterminers.contains(last) else { return nil }
+        return twin
     }
 
     private func replaceCurrentWord(with fixed: String) {
@@ -3931,7 +4007,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.49i Amplio", "")
+        flashBar("MyKeys v0.50i Gemelas", "")
     }
 
     @objc private func popupToggleTapped() {

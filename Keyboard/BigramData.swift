@@ -6032,6 +6032,597 @@ zarpé zarpe
     static let patternMascDet: Set<String> = foldedSet(mascDetRaw)
     static let patternSingularDet: Set<String> = foldedSet(singularDetRaw)
 
+    // MARK: - v0.50i: the EN-twin class (Corrector Lab Phase 4)
+
+    /// folded form -> its accented ES twin surface: the
+    /// 530 folded forms that are THEMSELVES English
+    /// dictionary words with exactly one Spanish surface,
+    /// that surface accented, twin rank <= 30.000
+    /// (LABLOG entry #16; engine_v2._build_twin_class is
+    /// the rule, this table is its output shipped as
+    /// DATA: version -> versión, ingles -> inglés,
+    /// frances -> francés, cafe -> café). Two readers:
+    /// the scrambled-twin stage in autoFixDetailed and
+    /// pattern 4 (determiner-twin) in patternContextFix.
+    static let twinClass: [String: String] = {
+        var m: [String: String] = [:]
+        for line in twinClassRaw.split(separator: "\n") {
+            let p = line.split(separator: " ")
+            if p.count == 2 {
+                m[foldKey(String(p[0]))] = String(p[1])
+            }
+        }
+        return m
+    }()
+
+    /// Pattern 4's gate: the 26 Spanish determiners of
+    /// LABLOG entry #16 — 20 articles + demonstratives,
+    /// 6 possessives — folded, like the context tokens
+    /// they are compared against.
+    static let twinDeterminers: Set<String> = foldedSet(twinDetRaw)
+
+    private static let twinClassRaw = """
+aca acá
+acne acné
+adan adán
+adios adiós
+africa áfrica
+aguila águila
+agustin agustín
+aja ajá
+alamo álamo
+album álbum
+alcantara alcántara
+alegria alegría
+alejo alejó
+algebra álgebra
+alla allá
+alli allí
+alo aló
+altero alteró
+alvarez álvarez
+amare amaré
+ambar ámbar
+ame amé
+amen amén
+america américa
+andale ándale
+andres andrés
+andromeda andrómeda
+angel ángel
+angeles ángeles
+angelica angélica
+anibal aníbal
+animate anímate
+animo ánimo
+apostol apóstol
+aqua aquã
+aragon aragón
+area área
+areas áreas
+ascension ascensión
+atencion atención
+ato ató
+aversion aversión
+avion avión
+bahia bahía
+balon balón
+balsamo bálsamo
+bana baña
+bano baño
+baron barón
+belen belén
+berlin berlín
+besame bésame
+beyonce beyoncé
+biceps bíceps
+bufalo búfalo
+bunker búnker
+cabana cabaña
+cabanas cabañas
+cabron cabrón
+cadaver cadáver
+cafe café
+cafes cafés
+cafeteria cafetería
+cai caí
+caiman caimán
+cajon cajón
+callate cállate
+calmate cálmate
+camara cámara
+canada canadá
+cancer cáncer
+cano caño
+canon cañón
+cantara cantará
+cantare cantaré
+capitan capitán
+capo capó
+carbon carbón
+carton cartón
+cascara cáscara
+cayo cayó
+cerro cerró
+cesar césar
+chaman chamán
+charlatan charlatán
+chavez chávez
+choco chocó
+cliche cliché
+cliches clichés
+climax clímax
+clinica clínica
+clitoris clítoris
+colo coló
+colon colón
+combustion combustión
+comic cómic
+comics cómics
+companero compañero
+companeros compañeros
+complexion complexión
+concentrate concéntrate
+concepcion concepción
+conclusion conclusión
+condon condón
+confusion confusión
+considerate considérate
+construire construiré
+consul cónsul
+conte conté
+continue continúe
+contusion contusión
+conversion conversión
+convulsion convulsión
+coran corán
+corazon corazón
+cordon cordón
+corse corsé
+crater cráter
+cristobal cristóbal
+cucu cucú
+curriculum currículum
+danar dañar
+danes danés
+dano daño
+dara dará
+daran darán
+dare daré
+daria daría
+darian darían
+debi debí
+decima décima
+decision decisión
+deficit déficit
+dejame déjame
+dias días
+diaz díaz
+digestion digestión
+dimension dimensión
+dire diré
+dispersion dispersión
+diversion diversión
+division división
+domino dominó
+dono donó
+dracula drácula
+dragon dragón
+drogo drogó
+dublin dublín
+duo dúo
+eden edén
+electronica electrónica
+elite élite
+envies envíes
+erase érase
+erotica erótica
+escorpion escorpión
+espana españa
+espanol español
+espiritu espíritu
+estes estés
+etcetera etcétera
+evasion evasión
+excursion excursión
+exotica exótica
+expansion expansión
+explosion explosión
+expulsion expulsión
+extension extensión
+fantasia fantasía
+fantastico fantástico
+fatima fátima
+femur fémur
+fenix fénix
+fermin fermín
+fernandez fernández
+fia fía
+fio fío
+formula fórmula
+frances francés
+francois françois
+francoise françoise
+fuhrer führer
+fusion fusión
+galactica galáctica
+galan galán
+galapagos galápagos
+gangster gángster
+gangsters gángsters
+garcia garcía
+geminis géminis
+genesis génesis
+genova génova
+geronimo gerónimo
+gigolo gigoló
+gomez gómez
+gonzalez gonzález
+grune gruñe
+guantanamo guantánamo
+guardian guardián
+guia guía
+guru gurú
+habitat hábitat
+haiti haití
+halcon halcón
+halle hallé
+hallo halló
+hamster hámster
+hara hará
+haran harán
+hare haré
+haria haría
+harte harté
+hector héctor
+hercules hércules
+hernan hernán
+hernandez hernández
+heroes héroes
+hindu hindú
+hui huí
+huron hurón
+imagine imaginé
+iman imán
+imbeciles imbéciles
+incision incisión
+incognito incógnito
+incursion incursión
+indices índices
+indigestion indigestión
+ines inés
+infusion infusión
+ingles inglés
+intrusion intrusión
+invasion invasión
+inversion inversión
+invite invité
+ique iqué
+iran irán
+irani iraní
+iras irás
+ire iré
+iria iría
+israeli israelí
+jamon jamón
+jardin jardín
+jazmin jazmín
+jesus jesús
+joao joão
+joaquin joaquín
+jodi jodí
+jose josé
+juarez juárez
+jupiter júpiter
+jure juré
+laser láser
+latex látex
+latigo látigo
+latin latín
+lave lavé
+lazaro lázaro
+legion legión
+lei leí
+leia leía
+leon león
+lesion lesión
+libano líbano
+libero liberó
+limite límite
+limon limón
+linea línea
+lio lío
+liston listón
+lopez lópez
+lucho luchó
+lucia lucía
+magica mágica
+magnifico magnífico
+malibu malibú
+mamas mamás
+mamon mamón
+mandarin mandarín
+mani maní
+mania manía
+mansion mansión
+marchese márchese
+maria maría
+maricon maricón
+marques marqués
+marron marrón
+martinez martínez
+mascara máscara
+matala mátala
+mate maté
+mato mató
+maxima máxima
+maximo máximo
+medico médico
+medium médium
+melon melón
+memorandum memorándum
+menton mentón
+menu menú
+menus menús
+merlin merlín
+meti metí
+metropolis metrópolis
+mexico méxico
+mia mía
+milan milán
+millon millón
+miron mirón
+moises moisés
+monaco mónaco
+monica mónica
+moreton moretón
+mori morí
+moria moría
+mormon mormón
+mostro mostró
+mudo mudó
+multiple múltiple
+multiples múltiples
+murcielago murciélago
+musica música
+naci nací
+napoleon napoleón
+nectar néctar
+nemesis némesis
+neon neón
+neron nerón
+niagara niágara
+nicolas nicolás
+noe noé
+note noté
+numero número
+nuno nuño
+oi oí
+oid oíd
+oiran oirán
+ois oís
+oli olí
+olia olía
+omnibus ómnibus
+opera ópera
+opinion opinión
+oracion oración
+orion orión
+oyo oyó
+pacifica pacífica
+pagina página
+pais país
+pakistan pakistán
+pakistani pakistaní
+panama panamá
+pancreas páncreas
+paraiso paraíso
+paramo páramo
+paris parís
+pate paté
+patron patrón
+pedi pedí
+pele pelé
+peloton pelotón
+penelope penélope
+peninsula península
+pense pensé
+pension pensión
+peon peón
+perdon perdón
+perez pérez
+persuasion persuasión
+peru perú
+perversion perversión
+pinata piñata
+pio pío
+pipi pipí
+pizzeria pizzería
+plante planté
+platon platón
+pluton plutón
+poker póker
+policia policía
+politico político
+politicos políticos
+popo popó
+porto portó
+porton portón
+poseidon poseidón
+poster póster
+precision precisión
+presto prestó
+principe príncipe
+probe probé
+propulsion propulsión
+prospero próspero
+provision provisión
+proxima próxima
+proximo próximo
+pure puré
+qua quã
+queria quería
+quito quitó
+ramirez ramírez
+ramon ramón
+rapido rápido
+raton ratón
+raul raúl
+record récord
+regale regalé
+regimen régimen
+region región
+rei reí
+religion religión
+rene rené
+replica réplica
+reserve reservé
+reunion reunión
+revise revisé
+revision revisión
+revolucion revolución
+revolver revólver
+ria ría
+rian rían
+rias rías
+rie ríe
+rien ríen
+ries ríes
+rina riña
+rincon rincón
+rio río
+rios ríos
+robe robé
+rocio rocío
+rodriguez rodríguez
+rogo rogó
+rogue rogué
+rubi rubí
+rubies rubíes
+sabian sabían
+sabra sabrá
+sabre sabré
+saigon saigón
+sali salí
+salis salís
+salmon salmón
+salome salomé
+salomon salomón
+salon salón
+sanchez sánchez
+sandwich sándwich
+sandwiches sándwiches
+sanson sansón
+satan satán
+satanas satanás
+satur sátur
+sedan sedán
+senoras señoras
+senores señores
+senorita señorita
+senoritas señoritas
+sento sentó
+sera será
+seras serás
+sere seré
+sermon sermón
+seul seúl
+sientate siéntate
+simpatico simpático
+socrates sócrates
+sofa sofá
+sofia sofía
+sone soñé
+subete súbete
+sudan sudán
+sultan sultán
+super súper
+superheroes superhéroes
+supervision supervisión
+suspension suspensión
+tabu tabú
+tahiti tahití
+taiwan taiwán
+taliban talibán
+talisman talismán
+talon talón
+tampon tampón
+tarzan tarzán
+teheran teherán
+telefono teléfono
+television televisión
+tension tensión
+tia tía
+tibet tíbet
+tiburon tiburón
+timon timón
+tio tío
+titan titán
+touche touché
+traian traían
+transfusion transfusión
+trio trío
+turin turín
+ultima última
+ultimatum ultimátum
+ultimo último
+uni uní
+unico único
+union unión
+utero útero
+utopia utopía
+valentin valentín
+vamonos vámonos
+varon varón
+vater váter
+veni vení
+vera verá
+vere veré
+veronica verónica
+version versión
+vertebra vértebra
+vertigo vértigo
+via vía
+vibora víbora
+violin violín
+vision visión
+vivi viví
+vivia vivía
+voila voilà
+volare volaré
+vole volé
+ze zé
+"""
+
+    private static let twinDetRaw = """
+el
+la
+los
+las
+un
+una
+unos
+unas
+este
+esta
+estos
+estas
+ese
+esa
+esos
+esas
+aquel
+aquella
+aquellos
+aquellas
+mi
+mis
+tu
+tus
+su
+sus
+"""
+
     // MARK: - Parsing helpers
 
     private static func foldKey(_ s: String) -> String {
