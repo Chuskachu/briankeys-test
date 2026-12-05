@@ -11,6 +11,39 @@ private let prompts: [String] = [
     "Describe your car, El Chato: the color, the inside, and where you like to drive it."
 ]
 
+// v0.58i (Corrector Lab battery): a SECOND, fixed set of
+// prompts whose only job is data value — feminine forms,
+// verb tenses, short words, tildes, code-switching, long
+// words, questions, raw speed, proper nouns. The written
+// texts are NOT the measurement any more: the correction
+// diary is (see the protocol text on the page). Brian's
+// personal prompts above stay untouched.
+private let labPrompts: [String] = [
+    "Describe una ciudad del futuro: cómo son sus calles, sus casas, su escuela nueva y su biblioteca. Di qué está abierto, qué está cerrado y qué te parece bonito o feo.",
+    "Cuenta la historia de un cocinero: qué hizo ayer en su restaurante, qué hace hoy y qué hará mañana. Termina con dos frases de lo que quieres que haga la próxima semana.",
+    "Explica cómo se hace un café y cómo se llega a la estación desde tu casa, paso a paso, como si se lo contaras a un amigo que no conoce el barrio.",
+    "Describe la casa de un amigo inglés que toma té en el jardín: qué música escucha, qué camión pasa por la calle y qué le duele en el corazón. Usa las palabras también, después y así.",
+    "Describe tu teléfono: qué apps usas, qué settings cambiaste, qué notifications te llegan y qué haces cuando el software se pone lento. Mezcla inglés y español como hablas normalmente.",
+    "Describe in English only: a small dog waiting outside a shop on a rainy morning — what it sees, what it hears, and what it wants.",
+    "Explica cómo funciona una bicicleta: sus partes, cómo se cambia una rueda y qué herramientas necesitas. Da instrucciones completas y claras.",
+    "Escribe ocho preguntas que le harías a una persona que visita tu pueblo por primera vez, y una respuesta corta para cada una.",
+    "Escribe sin parar durante tres minutos sobre el tema que quieras. No corrijas nada, no te detengas a pensar: solo escribe lo más rápido que puedas hasta que suene el temporizador.",
+    "Escribe sobre tres lugares famosos del mundo y dos personas famosas: dónde están, por qué son conocidos y cuál te gustaría visitar."
+]
+
+private let labPromptTitles: [String] = [
+    "P1 · Los adjetivos femeninos (~80 palabras)",
+    "P2 · Los verbos en tres tiempos (~90 palabras)",
+    "P3 · Palabras cortas (~70 palabras)",
+    "P4 · Las tildes (~70 palabras)",
+    "P5 · Espanglish (~80 palabras)",
+    "P6 · Solo inglés (~80 palabras)",
+    "P7 · Palabras largas (~80 palabras)",
+    "P8 · Preguntas (~60 palabras)",
+    "P9 · Escritura libre a velocidad (3 minutos)",
+    "P10 · Nombres y mayúsculas (~70 palabras)"
+]
+
 // v0.8 (Brian): the app and the keyboard share ONE drawer (App Groups)
 // for his personal dictionary. Same group ID and same key as the
 // keyboard's wordStore. If SideStore does not let the drawer be
@@ -145,6 +178,7 @@ struct DictionaryView: View {
 
 struct ContentView: View {
     @State private var attempts: [String] = Array(repeating: "", count: prompts.count)
+    @State private var labAttempts: [String] = Array(repeating: "", count: labPrompts.count)
 
     var body: some View {
         NavigationStack {
@@ -156,7 +190,7 @@ struct ContentView: View {
                             .bold()
                         // v0.4 (Brian): the version sits right of the title so
                         // he can confirm at a glance what is installed.
-                        Text("v0.57i")
+                        Text("v0.58i")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -275,6 +309,39 @@ struct ContentView: View {
                                 .buttonStyle(.bordered)
                                 .disabled(attempts[i].isEmpty)
                             }
+                        }
+                        .padding(.vertical, 4)
+
+                        Divider()
+                    }
+
+                    Divider()
+
+                    // v0.58i: the lab battery — its measurement
+                    // is the correction diary, not these texts;
+                    // the fields only give him somewhere to write.
+                    Text("Batería del laboratorio")
+                        .font(.title3)
+                        .bold()
+
+                    Text("Escribe cada prompt aquí con MyKeys, SIN corregir nada a mano: los errores son los datos. Entre un prompt y el siguiente, pausa unos 2 minutos (lee el siguiente, respira): la pausa hace que cada prompt caiga en su propia sesión del diario. Al terminar todos: abre el editor de palabras en el teclado → 📋 Diary → pégalo en el chat con Muse → 🗑 Diary. La rapidez se mide sola en el diario: palabras por minuto, correcciones y deshechos por cada 100 palabras, por versión.")
+                        .font(.body)
+
+                    ForEach(labPrompts.indices, id: \.self) { i in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(labPromptTitles[i])
+                                .font(.subheadline)
+                                .bold()
+                                .foregroundStyle(.secondary)
+
+                            Text("\(i + 1). \(labPrompts[i])")
+                                .font(.headline)
+
+                            TextField("Your attempt…", text: $labAttempts[i], axis: .vertical)
+                                .textFieldStyle(.roundedBorder)
+                                .lineLimit(2...5)
+                                .autocorrectionDisabled(true)
+                                .textInputAutocapitalization(.never)
                         }
                         .padding(.vertical, 4)
 

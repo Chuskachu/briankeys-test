@@ -223,6 +223,12 @@ class KeyboardViewController: UIInputViewController {
     /// (long-press a suggestion chip). They outrank learned words.
     private let personalKey = "bk_personal_v1"
     private lazy var personal: Set<String> = Set(wordStore.stringArray(forKey: personalKey) ?? [])
+    /// v0.58i (diagnostics, spec §0): ONE source for the
+    /// version — the log panel's flash, the My Words copy
+    /// header and the diary headers all read these two
+    /// constants; the port ritual sets them per build.
+    private let appVersionShort = "v0.58i"
+    private let versionMarker = "MyKeys v0.58i Diario"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -307,6 +313,12 @@ class KeyboardViewController: UIInputViewController {
     private var slideKeys: [KeyButton] = []
     /// When the last single space was typed, for double-space → ". ".
     private var lastSpaceAt: Date?
+    /// v0.58i (diagnostics, spec §2.5): the correction
+    /// diary's session state. diarySessionID 0 = no session
+    /// yet; the counter itself persists in bk_diarymeta_v1
+    /// so ids never repeat across keyboard restarts.
+    private var diarySessionID: Int = 0
+    private var diaryLastAt: Date? = nil
     private var popupLabel: UILabel?
     /// V1.7 proximity rescue: touches that began in a dead gap, tracked
     /// per touch with the keys they have already committed.
@@ -1660,10 +1672,20 @@ class KeyboardViewController: UIInputViewController {
         guard w.count >= 2 else { return }
         var final = w
         var pairOutcome: PairFix? = nil
+        // v0.58i (diagnostics): the diary's view of this
+        // completion — three locals set exactly where
+        // pendingUndo is set, read once at the end. The
+        // diary OBSERVES the outcome; it never feeds it.
+        var diaryKind: DiaryKind = .none
+        var diaryTyped = w
+        var diaryFinal = w
         if prudentEnabled {
             if viaSpace, let pair = pairFix(for: w) {
                 pairOutcome = pair
                 final = pair.finalText
+                diaryKind = pair.feedWords != nil ? .split : .join
+                diaryTyped = pair.originalText
+                diaryFinal = pair.finalText
                 pendingUndo = (original: pair.originalText, corrected: pair.finalText)
                 pendingUndoForms = pair.blacklist
                 pendingPairKey = nil
@@ -1678,6 +1700,8 @@ class KeyboardViewController: UIInputViewController {
                 if let fixed = judged.fix {
                     replaceCurrentWord(with: fixed)
                     final = fixed
+                    diaryKind = .fix(judged.channel ?? .ed)
+                    diaryFinal = fixed
                     pendingUndo = (original: w, corrected: fixed)
                     pendingUndoForms = nil
                     pendingPairKey = nil
@@ -1687,6 +1711,8 @@ class KeyboardViewController: UIInputViewController {
                           let memFixed = pairMemoryFire(for: w) {
                     replaceCurrentWord(with: memFixed)
                     final = memFixed
+                    diaryKind = .memory
+                    diaryFinal = memFixed
                     pendingUndo = (original: w, corrected: memFixed)
                     pendingUndoForms = nil
                     pendingPairKey = pairKey(typedFold: fold(w), chosenFold: fold(memFixed))
@@ -1708,6 +1734,10 @@ class KeyboardViewController: UIInputViewController {
         } else {
             noteCompleted(final)   // v0.6: feed the bigram counts
         }
+        // v0.58i (diagnostics): the diary records the
+        // outcome LAST, after learn/noteCompleted — it
+        // observes what the corrector did, never feeds it.
+        diaryComplete(typed: diaryTyped, final: diaryFinal, kind: diaryKind)
     }
 
     /// v0.33i (Brian's standard rebuild): the autocorrect judge,
@@ -1734,12 +1764,34 @@ class KeyboardViewController: UIInputViewController {
     /// (.noCandidate / .margin), never when a guard refused.
     private enum FixRefusal { case fixed, guardRefusal, noCandidate, margin }
 
+    /// v0.58i (diagnostics, spec §2.4.1): WHICH stage of
+    /// the judge produced a fix — carried out of
+    /// autoFixDetailed purely as a label for the
+    /// correction diary. No score, guard or margin ever
+    /// reads it; it changes no decision.
+    private enum FixChannel {
+        case tp, pt, sh, tf, tw, ed
+        var code: String {
+            switch self {
+            case .tp: return "TP"
+            case .pt: return "PT"
+            case .sh: return "SH"
+            case .tf: return "TF"
+            case .tw: return "TW"
+            case .ed: return "ED"
+            }
+        }
+    }
+
     /// The judge, with its refusal classified. This is the
     /// old autoFix body with every return labelled — same
     /// guards, same pools, same scores, same margins, same
     /// fixes. autoFix (below) keeps the old shape for any
-    /// caller that only wants the word.
-    private func autoFixDetailed(for w: String) -> (fix: String?, refusal: FixRefusal) {
+    /// caller that only wants the word. v0.58i: a third
+    /// element, channel, labels WHICH stage fixed the word
+    /// (nil on refusals) for the correction diary — the
+    /// label rides out, nothing else moves.
+    private func autoFixDetailed(for w: String) -> (fix: String?, refusal: FixRefusal, channel: FixChannel?) {
         let fw = fold(w)
         // v0.43i fix (Corrector Lab, 2026-12-04): the tilde PATCH
         // runs BEFORE the length guard below — four patch words
@@ -1747,7 +1799,7 @@ class KeyboardViewController: UIInputViewController {
         // silently killing them. The patch is a word-by-word
         // decision by Brian, not an edit guess, so it is safe at
         // any length. The edit-based fixer keeps its guard.
-        if !noCorrect.contains(fw), let t = tildePatch(for: w, folded: fw) { return (t, .fixed) }
+        if !noCorrect.contains(fw), let t = tildePatch(for: w, folded: fw) { return (t, .fixed, .tp) }
         // v0.48i (Corrector Lab Phase 3): the two enumerable
         // context patterns — their own stage beside the
         // tilde patch, before the length guard (pattern 2's
@@ -1758,7 +1810,7 @@ class KeyboardViewController: UIInputViewController {
         // is a fix like any other here: replaceCurrentWord
         // swaps it, the undo chip offers his original, and
         // reverting blacklists it the same way.
-        if !noCorrect.contains(fw), let p = patternContextFix(for: w, folded: fw) { return (p, .fixed) }
+        if !noCorrect.contains(fw), let p = patternContextFix(for: w, folded: fw) { return (p, .fixed, .pt) }
         guard w.count >= 4 else {
             // v0.52i (Corrector Lab Phase 4, LABLOG entry
             // #20): below the length guard, the context-
@@ -1768,28 +1820,28 @@ class KeyboardViewController: UIInputViewController {
             // returned for short words, so pair memory and
             // every other caller see v0.51i behaviour
             // unless the new stage actually fires.
-            if let s = shortWordFix(for: w, folded: fw) { return (s, .fixed) }
-            return (nil, .guardRefusal)
+            if let s = shortWordFix(for: w, folded: fw) { return (s, .fixed, .sh) }
+            return (nil, .guardRefusal, nil)
         }
         // All-caps words are acronyms and intentions, not typos.
-        if w == w.uppercased() { return (nil, .guardRefusal) }
+        if w == w.uppercased() { return (nil, .guardRefusal, nil) }
         // v0.42i (Brian): a word missing only its tilde folds
         // exactly like the real word, so the dictionary guard
         // below would call it valid and never fix it. The tilde
         // check runs FIRST (the never-correct list still wins:
         // undoing a tilde swap blacklists the word for good).
-        if !noCorrect.contains(fw), let t = tildeFix(for: w, folded: fw) { return (t, .fixed) }
+        if !noCorrect.contains(fw), let t = tildeFix(for: w, folded: fw) { return (t, .fixed, .tf) }
         // v0.50i (Corrector Lab Phase 4, LABLOG entry
         // #16): the scrambled-twin stage — exactly where
         // the lab puts it, after tildeFix and before the
         // valid-word guard that would otherwise protect
         // the English reading. See scrambledTwinFix.
-        if !noCorrect.contains(fw), let t = scrambledTwinFix(for: w, folded: fw) { return (t, .fixed) }
-        if foldedESSet.contains(fw) || foldedENSet.contains(fw) { return (nil, .guardRefusal) }
-        if foldedSeeds.contains(fw) { return (nil, .guardRefusal) }
-        if personal.contains(where: { fold($0) == fw }) { return (nil, .guardRefusal) }
-        for (surface, count) in learned where count >= 2 && fold(surface) == fw { return (nil, .guardRefusal) }
-        if noCorrect.contains(fw) { return (nil, .guardRefusal) }
+        if !noCorrect.contains(fw), let t = scrambledTwinFix(for: w, folded: fw) { return (t, .fixed, .tw) }
+        if foldedESSet.contains(fw) || foldedENSet.contains(fw) { return (nil, .guardRefusal, nil) }
+        if foldedSeeds.contains(fw) { return (nil, .guardRefusal, nil) }
+        if personal.contains(where: { fold($0) == fw }) { return (nil, .guardRefusal, nil) }
+        for (surface, count) in learned where count >= 2 && fold(surface) == fw { return (nil, .guardRefusal, nil) }
+        if noCorrect.contains(fw) { return (nil, .guardRefusal, nil) }
         // v0.57i: entries carry the lab's rank tag in
         // boolean form — dict = the entry came from the
         // frequency lists (it HAS a rank); seeds, My Words
@@ -1860,7 +1912,7 @@ class KeyboardViewController: UIInputViewController {
                 consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), dict: true)
             }
         }
-        guard let best = scored.max(by: { $0.score < $1.score }) else { return (nil, .noCandidate) }
+        guard let best = scored.max(by: { $0.score < $1.score }) else { return (nil, .noCandidate, nil) }
         let bestFold = fold(best.word)
         let runnerUpEntry = scored.filter { fold($0.word) != bestFold }.max(by: { $0.score < $1.score })
         let runnerUp = runnerUpEntry?.score ?? -1000
@@ -1937,7 +1989,7 @@ class KeyboardViewController: UIInputViewController {
                     // margin verdict below stands for the
                     // winner, exactly as if the twin were
                     // not there to claim the word.
-                    if bestTwin { return (nil, .margin) }
+                    if bestTwin { return (nil, .margin, nil) }
                 } else if twinFitConfirmed(typed: w, twinFold: twinFold,
                                            plainFold: fold(plain.word)) {
                     // (b) confirmed: the twin fires,
@@ -1947,25 +1999,25 @@ class KeyboardViewController: UIInputViewController {
                     if let first = w.first, first.isUppercase {
                         fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
                     }
-                    return (fixed, .fixed)
+                    return (fixed, .fixed, .tw)
                 } else if bestTwin {
                     // The fit did not confirm: in its
                     // domain the twin fires only through
                     // the fit, so the reduced margins above
                     // must not smuggle it in.
-                    return (nil, .margin)
+                    return (nil, .margin, nil)
                 }
                 // Twin as runner-up and the fit silent: the
                 // shipped margin verdict below stands.
             }
         }
-        guard best.score - runnerUp >= needed else { return (nil, .margin) }
+        guard best.score - runnerUp >= needed else { return (nil, .margin, nil) }
         var fixed = best.word
         // Keep his capitalisation.
         if let first = w.first, first.isUppercase {
             fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
         }
-        return (fixed, .fixed)
+        return (fixed, .fixed, .ed)
     }
 
     private func autoFix(for w: String) -> String? { autoFixDetailed(for: w).fix }
@@ -4090,6 +4142,14 @@ class KeyboardViewController: UIInputViewController {
             textDocumentProxy.insertText(word)
             learn(word)
             noteCompleted(word)
+            // v0.58i (diagnostics, spec §2.4 H3): the glide
+            // completion counts as typed; if he re-picked a
+            // DIFFERENT candidate, that is his hand
+            // correction — a C line beside the completion.
+            diaryComplete(typed: inserted, final: inserted, kind: .none)
+            if g[i] != inserted {
+                diaryAct("C \(diaryForm(inserted))>\(diaryForm(g[i]))")
+            }
             textDocumentProxy.insertText(" ")
             lastSpaceAt = Date()   // v0.30i: same double-space courtesy as a word chip
             glideInserted = word
@@ -4101,6 +4161,11 @@ class KeyboardViewController: UIInputViewController {
         // offer — his original word, in quotes. One tap swaps the
         // fix back out and the corrector never touches it again.
         if i == 0, let u = undoOffer {
+            // v0.58i (diagnostics, spec §2.4 H4): the undo
+            // act, recorded BEFORE pendingUndo clears — u
+            // IS pendingUndo (see undoOffer), so its pair
+            // is the payload, whichever fix kind set it.
+            diaryAct("U \(diaryForm(u.original))>\(diaryForm(u.corrected))", undo: true)
             pendingUndo = nil
             // v0.45i: a pair fix's undo bans the folded forms
             // of both original words, not the fold of the
@@ -4166,6 +4231,16 @@ class KeyboardViewController: UIInputViewController {
                     savedWord = w
                     if logEnabled { logEvent(k: "CFG", m: "tap-save \(w)", viewPoint: .zero, frame: nil) }
                 }
+                // v0.58i (diagnostics, spec §2.4 H5a/H6):
+                // a save here is an S act; a keep where an
+                // alternative was genuinely offered (and
+                // nothing was saved) is a K act. Neither is
+                // a completion — the word was already written.
+                if let sw = savedWord {
+                    diaryAct("S \(sw)", save: true)
+                } else if currentSuggestions.contains(where: { $0 != w }) {
+                    diaryAct("K \(diaryForm(w))")
+                }
                 autoShiftIfNeeded()
                 updateSuggestions()
                 // The 📌 flash, exactly as the typing
@@ -4215,6 +4290,13 @@ class KeyboardViewController: UIInputViewController {
         // typed (and no dictionary knows it), the tap also saves
         // it to My Words — see isSaveable.
         let saveable = isSaveable(currentSuggestions[i], typed: localWord + editSuffix)
+        // v0.58i (diagnostics, spec §2.4 H2): the typed
+        // form and the chosen chip, captured BEFORE the
+        // delete step below clears them — the diary's
+        // record of this tap is written once, after the
+        // completion lands.
+        let diaryTyped = localWord + editSuffix
+        let diaryChosen = currentSuggestions[i]
         // v0.47i (pair memory): count this correction tap
         // NOW, while the typed form is still intact — the
         // branches above (emoji search, emoji slot, glide,
@@ -4264,6 +4346,24 @@ class KeyboardViewController: UIInputViewController {
                 savedWord = word
                 if logEnabled { logEvent(k: "CFG", m: "tap-save \(word)", viewPoint: .zero, frame: nil) }
             }
+        }
+        // v0.58i (diagnostics, spec §2.4 H2): what this
+        // chip tap did, recorded once. A save rides a
+        // .none completion (he kept his own word) plus an
+        // S act; a real correction — the chosen chip is
+        // not his typed form folded, nor its completion,
+        // nor an emoji offer — is a C (.chip: his hand,
+        // not the corrector's); anything else completed
+        // as chosen (.none).
+        if let sw = savedWord {
+            diaryComplete(typed: diaryTyped, final: sw, kind: .none)
+            diaryAct("S \(sw)", save: true)
+        } else if fold(diaryChosen) != fold(diaryTyped),
+                  !fold(diaryChosen).hasPrefix(fold(diaryTyped)),
+                  !EmojiData.wordEmojiValues.contains(word) {
+            diaryComplete(typed: diaryTyped, final: diaryChosen, kind: .chip)
+        } else {
+            diaryComplete(typed: diaryTyped, final: diaryChosen, kind: .none)
         }
         // v0.19 (Brian): the trailing space is BACK — he asked for the
         // old pattern again. The v0.7 objection (a space before the
@@ -4818,7 +4918,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.57i Gemelo", "")
+        flashBar(versionMarker, "")
     }
 
     @objc private func popupToggleTapped() {
@@ -5205,6 +5305,242 @@ class KeyboardViewController: UIInputViewController {
         }
     }
 
+    // MARK: - v0.58i: the correction diary (diagnostics)
+    //
+    // Brian's design (2026-12-05; spec:
+    // corrector-lab/diagnostics_design.md): deep corrector
+    // testing needs REAL tap data — pasted text is a bad
+    // measurement because he corrects before sending and
+    // the tap stream is lost. The diary records WORDS,
+    // never sentences: the typed form of one completed
+    // word and what the corrector did to it (the single
+    // exception is a pair event, whose two words ARE the
+    // corrected unit). Local only, in the keyboard's own
+    // store; nothing leaves the device except when Brian
+    // taps Copy Diary and pastes the result himself. The
+    // diary is OBSERVATION ONLY — it never feeds a score,
+    // a guard or a decision.
+
+    /// What a completion was, for the diary's line
+    /// alphabet (spec §2.3): = none, F fix (with its
+    /// channel), X split, J join, M pair-memory fire,
+    /// C his own hand correction from the bar.
+    private enum DiaryKind {
+        case none, fix(FixChannel), split, join, memory, chip
+    }
+
+    private let diaryKey = "bk_diary_v1"        // [String] — pre-formatted export lines
+    private let diaryAggKey = "bk_diaryagg_v1"   // [String: [String: Int]] — per-session aggregates
+    private let diaryMetaKey = "bk_diarymeta_v1" // Int — the next session id
+    private lazy var diaryLines: [String] = wordStore.stringArray(forKey: diaryKey) ?? []
+    private lazy var diaryAgg: [String: [String: Int]] =
+        wordStore.dictionary(forKey: diaryAggKey) as? [String: [String: Int]] ?? [:]
+
+    private var diaryStampFormatter: DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f
+    }
+    private func diaryStamp(_ d: Date) -> String { diaryStampFormatter.string(from: d) }
+
+    /// A form as the diary writes it: a space inside a
+    /// form is written "+" (a pair event's two words are
+    /// one payload). The formatter owns the encoding, so
+    /// no caller ever pre-encodes.
+    private func diaryForm(_ s: String) -> String {
+        s.replacingOccurrences(of: " ", with: "+")
+    }
+
+    private func diaryLine(typed: String, final: String, kind: DiaryKind) -> String {
+        switch kind {
+        case .none: return "= \(diaryForm(typed))"
+        case .fix(let ch): return "F \(diaryForm(typed))>\(diaryForm(final)):\(ch.code)"
+        case .split: return "X \(diaryForm(typed))>\(diaryForm(final))"
+        case .join: return "J \(diaryForm(typed))>\(diaryForm(final))"
+        case .memory: return "M \(diaryForm(typed))>\(diaryForm(final))"
+        case .chip: return "C \(diaryForm(typed))>\(diaryForm(final))"
+        }
+    }
+
+    /// Session roll (spec §2.5): a new session when the
+    /// diary has none or the last completion is over
+    /// 120 s old. Creates the aggregate entry, caps the
+    /// aggregates at the newest 20 sessions, and appends
+    /// the session header line to the diary itself.
+    private func diaryRollIfNeeded(now: Date) {
+        if diarySessionID != 0, let last = diaryLastAt,
+           now.timeIntervalSince(last) <= 120 { return }
+        let next = wordStore.integer(forKey: diaryMetaKey) + 1
+        wordStore.set(next, forKey: diaryMetaKey)
+        diarySessionID = next
+        diaryAgg["\(next)"] = ["w": 0, "f": 0, "u": 0, "s": 0, "t": 0,
+                               "t0": Int(now.timeIntervalSince1970 / 60)]
+        let ids = diaryAgg.keys.compactMap { Int($0) }.sorted()
+        if ids.count > 20 {
+            for id in ids.prefix(ids.count - 20) { diaryAgg.removeValue(forKey: "\(id)") }
+        }
+        diaryLines.append("## S\(next) · \(diaryStamp(now)) · \(appVersionShort)")
+    }
+
+    /// FIFO rotation (cap 2,000 lines) + persistence of
+    /// BOTH stores, on every diary write (spec §2.2).
+    private func diaryPersist() {
+        while diaryLines.count > 2000 { diaryLines.removeFirst() }
+        wordStore.set(diaryLines, forKey: diaryKey)
+        wordStore.set(diaryAgg, forKey: diaryAggKey)
+    }
+
+    private func diaryBump(_ key: String) {
+        guard diarySessionID != 0 else { return }
+        var agg = diaryAgg["\(diarySessionID)"]
+            ?? ["w": 0, "f": 0, "u": 0, "s": 0, "t": 0, "t0": 0]
+        agg[key, default: 0] += 1
+        diaryAgg["\(diarySessionID)"] = agg
+    }
+
+    /// THE recording entry for a completed word (spec
+    /// §2.4): rolls the session, accumulates active
+    /// typing seconds (gaps of 0 < gap ≤ 5 s between
+    /// completions of the SAME session; longer gaps are
+    /// thinking, not typing), appends the line, updates
+    /// the aggregates, rotates and persists.
+    private func diaryComplete(typed: String, final: String, kind: DiaryKind) {
+        let now = Date()
+        let sameSession = diarySessionID != 0 && diaryLastAt != nil
+            && now.timeIntervalSince(diaryLastAt!) <= 120
+        diaryRollIfNeeded(now: now)
+        if sameSession, let last = diaryLastAt {
+            let gap = now.timeIntervalSince(last)
+            if gap > 0 && gap <= 5 {
+                var agg = diaryAgg["\(diarySessionID)"]
+                    ?? ["w": 0, "f": 0, "u": 0, "s": 0, "t": 0, "t0": 0]
+                agg["t", default: 0] += Int(gap.rounded())
+                diaryAgg["\(diarySessionID)"] = agg
+            }
+        }
+        diaryLastAt = now
+        diaryLines.append(diaryLine(typed: typed, final: final, kind: kind))
+        diaryBump("w")
+        switch kind {
+        case .none, .chip: break   // words +1, fixes +0
+        case .fix(_), .split, .join, .memory: diaryBump("f")
+        }
+        diaryPersist()
+    }
+
+    /// Standalone diary acts (spec §2.4 H3–H6): an undo
+    /// (U), a deliberate save (S), a tap-word keep (K),
+    /// a glide re-pick (C). They never pace the typing
+    /// clock — only completions touch diaryLastAt.
+    private func diaryAct(_ line: String, undo: Bool = false, save: Bool = false) {
+        diaryRollIfNeeded(now: Date())
+        diaryLines.append(line)
+        if undo { diaryBump("u") }
+        if save { diaryBump("s") }
+        diaryPersist()
+    }
+
+    /// Spec §1.2: My Words, verbatim, one per line, in
+    /// the editor's own order, under a one-line header.
+    /// An empty list copies just the header.
+    @objc private func wordsCopyTapped() {
+        let words = allPersonalWords()
+        let header = "# MyKeys words · \(versionMarker) · \(diaryStamp(Date())) · \(words.count) words"
+        UIPasteboard.general.string = ([header] + words).joined(separator: "\n")
+        flashBar("✓ Words copied", "\(personal.count) words")
+    }
+
+    private func diaryHeaderID(_ line: String) -> Int? {
+        // "## S12 · 2026-12-06 09:02 · v0.58i" → 12
+        guard line.hasPrefix("## S") else { return nil }
+        return Int(String(line.dropFirst(4).prefix { $0.isNumber }))
+    }
+
+    private func diaryHeaderStamp(_ line: String) -> String {
+        // "## S12 · 2026-12-06 09:02 · v0.58i" → the stamp
+        let parts = line.components(separatedBy: " · ")
+        return parts.count >= 2 ? parts[1] : ""
+    }
+
+    /// Spec §3: the diary export. Lines group under
+    /// their session headers; each group with a surviving
+    /// aggregate gets its speed block (computed here,
+    /// never stored, so it can't drift from the
+    /// counters); orphan lines (rotation ate a header)
+    /// export under one S? group, with the speed block
+    /// too when exactly one aggregate is unattributed.
+    @objc private func diaryCopyTapped() {
+        var groups: [(id: Int?, header: String?, lines: [String])] = []
+        for line in diaryLines {
+            if let id = diaryHeaderID(line) {
+                groups.append((id, line, []))
+            } else if groups.isEmpty {
+                groups.append((nil, nil, [line]))
+            } else {
+                groups[groups.count - 1].lines.append(line)
+            }
+        }
+        func speedBlock(_ agg: [String: Int]) -> String {
+            let w = agg["w"] ?? 0, f = agg["f"] ?? 0, u = agg["u"] ?? 0
+            let s = agg["s"] ?? 0, t = agg["t"] ?? 0
+            let wpm = t > 0 ? Double(w) / (Double(t) / 60.0) : 0
+            return "W \(w) F \(f) U \(u) S \(s) T \(t) WPM \(String(format: "%.1f", wpm))"
+        }
+        let headerIDs = Set(groups.compactMap { $0.id })
+        let unattributed = diaryAgg.keys.compactMap { Int($0) }
+            .filter { !headerIDs.contains($0) }.sorted()
+        var out: [String] = []
+        var totalW = 0, totalF = 0, totalU = 0, totalS = 0
+        var firstStart: String? = nil, lastStart: String? = nil
+        var sessionCount = 0
+        for g in groups {
+            if let header = g.header, let id = g.id {
+                sessionCount += 1
+                out.append(header)
+                out.append(contentsOf: g.lines)
+                if let agg = diaryAgg["\(id)"] {
+                    out.append(speedBlock(agg))
+                    totalW += agg["w"] ?? 0; totalF += agg["f"] ?? 0
+                    totalU += agg["u"] ?? 0; totalS += agg["s"] ?? 0
+                }
+                let stamp = diaryHeaderStamp(header)
+                if firstStart == nil { firstStart = stamp }
+                lastStart = stamp
+            } else {
+                out.append("## S? · (inicio rotado)")
+                out.append(contentsOf: g.lines)
+                if unattributed.count == 1, let agg = diaryAgg["\(unattributed[0])"] {
+                    out.append(speedBlock(agg))
+                    totalW += agg["w"] ?? 0; totalF += agg["f"] ?? 0
+                    totalU += agg["u"] ?? 0; totalS += agg["s"] ?? 0
+                }
+            }
+        }
+        let headerLine: String
+        if groups.isEmpty {
+            headerLine = "# MyKeys diary · \(versionMarker) · sin registros · 0 sessions · 0 words · 0 fixes · 0 undos · 0 saves"
+        } else {
+            headerLine = "# MyKeys diary · \(versionMarker) · \(firstStart ?? "—")→\(lastStart ?? "—") · \(sessionCount) sessions · \(totalW) words · \(totalF) fixes · \(totalU) undos · \(totalS) saves"
+        }
+        UIPasteboard.general.string = ([headerLine] + out).joined(separator: "\n")
+        flashBar("✓ Diary copied", "\(totalW) words")
+    }
+
+    /// Spec §3.4: clearing is his hand only — copying
+    /// NEVER auto-clears, so a lost paste is re-copyable.
+    /// The session-id counter keeps rising across clears
+    /// (ids never repeat).
+    @objc private func diaryClearTapped() {
+        diaryLines = []
+        diaryAgg = [:]
+        diarySessionID = 0
+        diaryLastAt = nil
+        wordStore.set(diaryLines, forKey: diaryKey)
+        wordStore.set(diaryAgg, forKey: diaryAggKey)
+        flashBar("Diary cleared", "")
+    }
+
     private func buildWordsEditor() {
         let head = editorRow(38)
         let title = editorLabel("📖 My words")
@@ -5286,6 +5622,26 @@ class KeyboardViewController: UIInputViewController {
         wipe.addTarget(self, action: #selector(wordsWipeLearnedTapped), for: .touchUpInside)
         actions.addArrangedSubview(wipe)
 
+        // v0.58i (diagnostics, spec §1.1): the copy row,
+        // directly under the actions row, same construction
+        // as the Add button. His words and his diary leave
+        // the device only when HE taps one of these.
+        func diaryButton(_ title: String, _ action: Selector) -> UIButton {
+            let b = UIButton(type: .system)
+            b.setTitle(title, for: .normal)
+            b.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+            b.setTitleColor(.label, for: .normal)
+            b.backgroundColor = keyColor
+            b.layer.cornerRadius = 8
+            b.addTarget(self, action: action, for: .touchUpInside)
+            return b
+        }
+        let diaryRow = editorRow(44)
+        diaryRow.distribution = .fillEqually
+        diaryRow.addArrangedSubview(diaryButton("📋 Words", #selector(wordsCopyTapped)))
+        diaryRow.addArrangedSubview(diaryButton("📋 Diary", #selector(diaryCopyTapped)))
+        diaryRow.addArrangedSubview(diaryButton("🗑 Diary", #selector(diaryClearTapped)))
+
         let doneRow = editorRow(44)
         let done = UIButton(type: .system)
         done.setTitle("\u{2713} Done", for: .normal)
@@ -5296,7 +5652,7 @@ class KeyboardViewController: UIInputViewController {
         done.addTarget(self, action: #selector(wordsCloseTapped), for: .touchUpInside)
         doneRow.addArrangedSubview(done)
 
-        heightConstraint.constant = kbBaseHeight + 270
+        heightConstraint.constant = kbBaseHeight + 270 + 49   // v0.58i: +49 for the diary row
     }
 
     @objc private func wordsCloseTapped() {
@@ -5358,6 +5714,9 @@ class KeyboardViewController: UIInputViewController {
         }
         personal.insert(w)
         wordStore.set(Array(personal), forKey: personalKey)
+        // v0.58i (diagnostics, spec §2.4 H5b): a deliberate
+        // save in the editor is an S act in the diary.
+        diaryAct("S \(w)", save: true)
         for _ in w { textDocumentProxy.deleteBackward() }
         localWord = ""
         if logEnabled { logEvent(k: "CFG", m: "word-add", viewPoint: .zero, frame: nil) }
