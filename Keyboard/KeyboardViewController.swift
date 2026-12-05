@@ -1790,27 +1790,33 @@ class KeyboardViewController: UIInputViewController {
         if personal.contains(where: { fold($0) == fw }) { return (nil, .guardRefusal) }
         for (surface, count) in learned where count >= 2 && fold(surface) == fw { return (nil, .guardRefusal) }
         if noCorrect.contains(fw) { return (nil, .guardRefusal) }
-        var scored: [(word: String, score: Double)] = []
-        func consider(_ surface: String, _ base: Double) {
+        // v0.57i: entries carry the lab's rank tag in
+        // boolean form — dict = the entry came from the
+        // frequency lists (it HAS a rank); seeds, My Words
+        // and learned words have no rank, and the
+        // twin-path test below reads exactly that
+        // distinction, as the lab's _twin_path does.
+        var scored: [(word: String, score: Double, dict: Bool)] = []
+        func consider(_ surface: String, _ base: Double, dict: Bool) {
             let cf = fold(surface)
             guard cf != fw, !cf.hasPrefix(fw),
                   let cost = editCostOne(fw, cf) else { return }
-            scored.append((surface, base - cost))
+            scored.append((surface, base - cost, dict))
         }
-        for seed in seedWords { consider(seed, 95) }
-        for p in personal { consider(p, 90) }
+        for seed in seedWords { consider(seed, 95, dict: false) }
+        for p in personal { consider(p, 90, dict: false) }
         for (surface, count) in learned {
             let sf = fold(surface)
             let backed = foldedESSet.contains(sf) || foldedENSet.contains(sf)
             guard backed || count >= 5 else { continue }
-            consider(surface, 55 + min(25, Double(2 * count)))
+            consider(surface, 55 + min(25, Double(2 * count)), dict: false)
         }
         let lists: [[String]] = lang == "en" ? [WordLists.en]
             : lang == "bi" ? [WordLists.es, WordLists.en]
             : [WordLists.es]
         for list in lists {
             for (rank, word) in list.prefix(6000).enumerated() {
-                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), dict: true)
             }
             // v0.44i (Corrector Lab Phase 1): OMISSION fixes —
             // the word he meant carries exactly one letter he
@@ -1822,7 +1828,7 @@ class KeyboardViewController: UIInputViewController {
             // in the top-6000 loop above.
             for (rank, word) in list.enumerated() where rank >= 6000 {
                 guard word.count == fw.count + 1 else { continue }
-                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), dict: true)
             }
             // v0.49i (Corrector Lab Phase 4, LABLOG entry
             // #15): SUBSTITUTION fixes — the candidate
@@ -1851,7 +1857,7 @@ class KeyboardViewController: UIInputViewController {
                     if diffs > 1 { break }
                 }
                 guard diffs == 1 else { continue }
-                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)))
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), dict: true)
             }
         }
         guard let best = scored.max(by: { $0.score < $1.score }) else { return (nil, .noCandidate) }
@@ -1883,6 +1889,76 @@ class KeyboardViewController: UIInputViewController {
         if let ru = runnerUpEntry, sharedPrefixLength(bestFold, fold(ru.word)) >= 4 {
             needed = omissionWin ? 1.5 : 2.0
         }
+        // v0.57i (Corrector Lab Phase 6, LABLOG entries
+        // #23-#24): the TWIN-PATH rule — sugrio's rule.
+        // When the top two are separated by less than 3
+        // and exactly one of them is a TWIN-PATH candidate
+        // (see twinPathEntry: an omission whose surface is
+        // its fold's only dictionary realization, and that
+        // realization bears a diacritic — sugirió, reached
+        // only through sugirio) while the other is a plain
+        // rival (sufrió, a substitution: his typed g must
+        // be discarded for an f), the score rivalry is too
+        // close to judge and two arbiters decide instead
+        // of the margin:
+        //   (a) the PARADIGM BLOCK — if he nearly typed
+        //       the twin target's own lemma (infinitive),
+        //       he meant the lemma, not a conjugated twin
+        //       (hablra is one edit from hablar), and the
+        //       twin path is vetoed;
+        //   (b) the BIGRAM FIT at R3 — otherwise the twin
+        //       fires iff its pair count after the
+        //       previous word beats the plain rival's by
+        //       3x (an unattested rival counts as 1;
+        //       both-zero stays silent).
+        // The arbiters judge the rivalry BEFORE the margin
+        // verdict below, because the reduced stem margins
+        // above would otherwise pre-empt them inside this
+        // domain (volvré's twin would fire unblocked;
+        // extrañate's plain rival would fire over the
+        // fit's winner) — entry #24's acceptance (9 fires
+        // / 4 refusals over the measured class of 13) is
+        // the device-true record this reproduces. Outside
+        // this exact shape — gap under 3, one twin seat,
+        // one plain seat — nothing here moves: the margin
+        // verdict, stem rule included, stands as shipped.
+        if let ru = runnerUpEntry, best.score - ru.score < 3.0 {
+            let bestTwin = twinPathEntry(best, typedFold: fw)
+            let ruTwin = twinPathEntry(ru, typedFold: fw)
+            if bestTwin != ruTwin {
+                let twin = bestTwin ? best : ru
+                let plain = bestTwin ? ru : best
+                let twinFold = fold(twin.word)
+                if twinLemmaBlocked(typedFold: fw, twinFold: twinFold) {
+                    // (a) vetoed. If the twin held the
+                    // winning seat, its fire dies with the
+                    // veto — nobody fires on this rivalry.
+                    // If it was the runner-up, the shipped
+                    // margin verdict below stands for the
+                    // winner, exactly as if the twin were
+                    // not there to claim the word.
+                    if bestTwin { return (nil, .margin) }
+                } else if twinFitConfirmed(typed: w, twinFold: twinFold,
+                                           plainFold: fold(plain.word)) {
+                    // (b) confirmed: the twin fires,
+                    // whichever seat it held.
+                    var fixed = twin.word
+                    // Keep his capitalisation.
+                    if let first = w.first, first.isUppercase {
+                        fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
+                    }
+                    return (fixed, .fixed)
+                } else if bestTwin {
+                    // The fit did not confirm: in its
+                    // domain the twin fires only through
+                    // the fit, so the reduced margins above
+                    // must not smuggle it in.
+                    return (nil, .margin)
+                }
+                // Twin as runner-up and the fit silent: the
+                // shipped margin verdict below stands.
+            }
+        }
         guard best.score - runnerUp >= needed else { return (nil, .margin) }
         var fixed = best.word
         // Keep his capitalisation.
@@ -1906,6 +1982,63 @@ class KeyboardViewController: UIInputViewController {
             n += 1
         }
         return n
+    }
+
+    /// v0.57i: is this scored entry a TWIN-PATH candidate
+    /// (the lab's _twin_path, experiments22)? A DICTIONARY
+    /// entry — seeds, My Words and learned words carry no
+    /// rank and are never twin-path — whose candidate is
+    /// an OMISSION (its fold is the typed fold plus one
+    /// letter: every letter he typed survives, in order)
+    /// and whose surface is its fold's ONLY dictionary
+    /// realization, a realization that bears a diacritic:
+    /// the word is reachable only through its fold
+    /// (sugirió through sugirio). sufrió is a plain
+    /// rival: a substitution, and his g must be discarded
+    /// for an f.
+    private func twinPathEntry(_ e: (word: String, score: Double, dict: Bool),
+                               typedFold fw: String) -> Bool {
+        guard e.dict else { return false }
+        let cf = fold(e.word)
+        guard cf.count == fw.count + 1 else { return false }
+        guard let sibs = foldedSiblings[cf], sibs == [e.word] else { return false }
+        return e.word.lowercased() != cf
+    }
+
+    /// v0.57i: arbiter (a) of the twin-path rule — the
+    /// paradigm block (experiments23's lemma_block): the
+    /// typed word is one edit from the twin target's own
+    /// LEMMA (infinitive), so he meant the infinitive,
+    /// not a conjugated twin (hablra is one edit from
+    /// hablar; estra from estar; volvré from volver). A
+    /// twin target with no paradigm entry cannot be
+    /// blocked, exactly as the lab's acceptance ran.
+    private func twinLemmaBlocked(typedFold fw: String, twinFold: String) -> Bool {
+        for lemmaFold in BigramData.lemmaFolds(ofForm: twinFold) {
+            if editCostOne(fw, lemmaFold) != nil { return true }
+        }
+        return false
+    }
+
+    /// v0.57i: arbiter (b) of the twin-path rule — the
+    /// bigram fit at R3 (experiments23's fit_confirm):
+    /// the twin's pair count after the previous word
+    /// beats the plain rival's by 3x (an unattested rival
+    /// counts as 1); both-zero never confirms, and with
+    /// no previous word there is nothing to judge. The
+    /// counts are the merged lookup every shipped gate
+    /// reads (BigramData's seed MAX — now including the
+    /// twin-domain seed — plus his learned counts), which
+    /// is what makes the flagship's 9/0 after "me" true
+    /// on the phone and not only in the lab.
+    private func twinFitConfirmed(typed w: String, twinFold: String,
+                                  plainFold: String) -> Bool {
+        guard let prev = previousWord(before: w) else { return false }
+        let pf = fold(prev)
+        let ct = bigramPairCount(pf, twinFold)
+        let cp = bigramPairCount(pf, plainFold)
+        if ct == 0 && cp == 0 { return false }
+        return ct >= 3 * max(cp, 1)
     }
 
     /// v0.56i (Corrector Lab Phase 6, LABLOG entry #23):
@@ -3085,8 +3218,9 @@ class KeyboardViewController: UIInputViewController {
     /// How often the two halves of a split follow each
     /// other as a sequence: the lab's seed tables
     /// (BigramData, top 5.000 pairs per language —
-    /// Spanish since v0.48i, English since v0.55i; a
-    /// pair attested in both takes the MAX) plus HIS
+    /// Spanish since v0.48i, English since v0.55i, plus
+    /// the twin-domain seed since v0.57i; a pair attested
+    /// in several takes the MAX) plus HIS
     /// OWN learned counts from the noteCompleted store
     /// — the hybrid entry #13 measured as neutral on
     /// the bench and free insurance off it. Absent
@@ -4684,7 +4818,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.56i Ek", "")
+        flashBar("MyKeys v0.57i Gemelo", "")
     }
 
     @objc private func popupToggleTapped() {
