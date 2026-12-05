@@ -1855,13 +1855,34 @@ class KeyboardViewController: UIInputViewController {
             }
         }
         guard let best = scored.max(by: { $0.score < $1.score }) else { return (nil, .noCandidate) }
-        let runnerUp = scored.filter { fold($0.word) != fold(best.word) }.map { $0.score }.max() ?? -1000
+        let bestFold = fold(best.word)
+        let runnerUpEntry = scored.filter { fold($0.word) != bestFold }.max(by: { $0.score < $1.score })
+        let runnerUp = runnerUpEntry?.score ?? -1000
         // v0.44i (Corrector Lab Phase 1): a winning OMISSION
         // fix (the winner has one letter more than he typed)
         // only needs to win by 4 — the old flat 6 was the
         // biggest single brake on dropped-letter fixes. Every
         // other kind of fix still needs 6.
-        let needed = fold(best.word).count == fw.count + 1 ? 4.0 : 6.0
+        let omissionWin = bestFold.count == fw.count + 1
+        var needed = omissionWin ? 4.0 : 6.0
+        // v0.53i (Corrector Lab Phase 4, LABLOG entry #18;
+        // Brian's ruling 2026-12-05: "the sister form beats
+        // the typo"): the SAME-STEM margin rule. When the
+        // winner and the best different-fold runner-up share
+        // a stem — a longest common prefix of the two folded
+        // forms of 4+ letters, habiendo/habido share "habi"
+        // — he almost surely meant SOME form of that verb,
+        // and the frequency-ranked form is the best guess, so
+        // the required margin drops to 2 (1.5 for an omission
+        // winner). The lab priced this row exactly before it
+        // shipped: +35 right / +16 wrong-FORM across both
+        // corpora, and wrong-OTHER zero at every swept row —
+        // the rule never reaches outside the verb family.
+        // Rivals that do NOT share a stem keep the shipped
+        // margins above, untouched.
+        if let ru = runnerUpEntry, sharedPrefixLength(bestFold, fold(ru.word)) >= 4 {
+            needed = omissionWin ? 1.5 : 2.0
+        }
         guard best.score - runnerUp >= needed else { return (nil, .margin) }
         var fixed = best.word
         // Keep his capitalisation.
@@ -1872,6 +1893,20 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func autoFix(for w: String) -> String? { autoFixDetailed(for: w).fix }
+
+    /// v0.53i: the length of the longest common prefix of
+    /// two folded forms — the lab's stem test for the
+    /// same-stem margin rule in autoFixDetailed (entry
+    /// #18: folded forms sharing a prefix of 4+ letters
+    /// count as forms of the same verb family).
+    private func sharedPrefixLength(_ a: String, _ b: String) -> Int {
+        var n = 0
+        for (x, y) in zip(a, b) {
+            guard x == y else { break }
+            n += 1
+        }
+        return n
+    }
 
     /// v0.52i (Corrector Lab Phase 4, LABLOG entries #15
     /// and #20): fixes for SHORT words — 2-3 letters that
@@ -4498,7 +4533,7 @@ class KeyboardViewController: UIInputViewController {
         panelStrip.isHidden = true
         variantStrip.isHidden = false
         heightConstraint.constant = kbBaseHeight + 47
-        flashBar("MyKeys v0.52i Cortas", "")
+        flashBar("MyKeys v0.53i Hermanas", "")
     }
 
     @objc private func popupToggleTapped() {
