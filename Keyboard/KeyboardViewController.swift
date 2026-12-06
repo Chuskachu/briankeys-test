@@ -97,7 +97,19 @@ class KeyboardViewController: UIInputViewController {
     private enum Shift { case off, once, locked }
 
     private var mode: Mode = .letters
-    private var shift: Shift = .once
+    // v0.70i (LABLOG entry #40): shift is re-derived from
+    // the text before the cursor on every change
+    // (recomputeShift) — the initial value is overwritten
+    // before first paint, so the stale .once-on-reopen
+    // arm is gone. The two manual latches record HIS
+    // shift taps: manualOnce (he armed it; survives
+    // backspaces until a letter is typed or the cursor
+    // moves), manualOff (he disarmed at a sentence
+    // start; holds while the sentence-start context
+    // holds). Caps lock is never touched by recompute.
+    private var shift: Shift = .off
+    private var manualOnce = false
+    private var manualOff = false
 
     private var mainStack: UIStackView!
     private var variantStrip: UIStackView!
@@ -174,8 +186,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.69i"
-    private let versionMarker = "MyKeys v0.69i Buscar"
+    private let appVersionShort = "v0.70i"
+    private let versionMarker = "MyKeys v0.70i Reglas"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -547,6 +559,12 @@ class KeyboardViewController: UIInputViewController {
         // pages build, so the return key is born wearing the
         // right face (the cache was just emptied above).
         fieldReturnKeyType = textDocumentProxy.returnKeyType ?? .default
+        // v0.70i (LABLOG entry #40): a reopen is a
+        // cursor-move-class trigger — the manual latches
+        // clear and shift re-derives from the text before
+        // the pages build (the stale .once on reopen
+        // mid-sentence is gone).
+        recomputeShift(cursorMove: true)
         // buildKeyboardNow, NOT buildKeyboard: the snapshot cover is
         // pointless (and possibly a blank flash) before first layout.
         buildKeyboardNow()
@@ -605,13 +623,20 @@ class KeyboardViewController: UIInputViewController {
         super.textDidChange(textInput)
         applyAppAppearance()   // v0.17: the field (and its look) can change under us
         refreshReturnKey()   // v0.69i: the return key wears the field's face
-        autoShiftIfNeeded()
         // If the proxy's word disagrees with our mirror, the change came
         // from outside: adopt it and refresh the bar. When they agree,
         // our own action handler already updated it — this is what keeps
         // suggestions at ONE compute per keystroke (v0.2 diet).
         let proxyWord = currentWord()
-        if proxyWord != localWord {
+        let moved = proxyWord != localWord
+        // v0.70i (LABLOG entry #40): shift re-derives from
+        // the text on every change; a resync is a
+        // cursor-move-class event and clears the manual
+        // latches first (our own handlers keep the mirror
+        // in sync synchronously, so our edits never read
+        // as moves — a manual arm survives our backspaces).
+        recomputeShift(cursorMove: moved)
+        if moved {
             // v0.51i: a resync to a word the mirror did not
             // produce is a cursor-move-class event — it sets
             // the tap-word trigger's T1 flag (design §1).
@@ -640,10 +665,18 @@ class KeyboardViewController: UIInputViewController {
         // strongest tap signal there is: refresh for it
         // directly, whatever the mirror says.
         if let sel = textDocumentProxy.selectedText, tapIsLetterRun(sel) {
+            // v0.70i (LABLOG entry #40): a selection is a
+            // cursor move — the manual shift latches clear
+            // and the display re-derives.
+            recomputeShift(cursorMove: true)
             updateSuggestions()
             return
         }
         let proxyWord = currentWord()
+        // v0.70i: same cursor-move reading as textDidChange
+        // — a resync clears the latches; our own edits'
+        // echoes just re-derive.
+        recomputeShift(cursorMove: proxyWord != localWord)
         if proxyWord != localWord {
             localWord = proxyWord
             updateSuggestions()
@@ -760,11 +793,13 @@ class KeyboardViewController: UIInputViewController {
         pendingVariantKey = nil
         pendingBaseChar = nil
         // v0.4 (Brian): coming back to the letters after "? ", "! " or
-        // ". " must start capitalised. autoShiftIfNeeded only fires in
-        // letters mode, and the keys built below read `shift` for their
-        // titles, so checking here covers the ABC-return path that
-        // spaceTapped's own check missed (mode was still .symbols then).
-        autoShiftIfNeeded()
+        // ". " must start capitalised. The keys built below read
+        // `shift` for their titles, so re-deriving here covers the
+        // ABC-return path that spaceTapped's own recompute missed
+        // (mode was still .symbols then). v0.70i: recomputeShift
+        // derives both ways — returning to letters mid-word now
+        // also DISARMS a stale capital (LABLOG entry #40).
+        recomputeShift()
 
         mainStack.spacing = keyGap
         // v0.14 (Brian): on the emoji page the suggestion bar is
@@ -2412,6 +2447,34 @@ class KeyboardViewController: UIInputViewController {
         // The context gate: the previous word, read from
         // the document exactly as the pair stage reads it.
         guard let prev = prev else { return nil }
+        // v0.70i (Corrector Lab Phase 9, LABLOG entry
+        // #40 Part B): the unique-field waiver (v1b).
+        // Brian's S127 "qud" fired after "el" but stayed
+        // after "mayúscula": the field held ONE candidate
+        // (que, margin 1038 against the floor), yet the
+        // both-zero rule refused it because the pair
+        // (mayuscula, que) is unattested — pair silence
+        // treated as evidence against a winner with no
+        // rival to separate. When the post-gate field is
+        // unique (no rival fold survives) and a previous
+        // word exists, the both-zero rule and the R10
+        // ratio are waived and the winner fires;
+        // sentence-initial stays silent (the no-prev
+        // bypass was priced and rejected: +13W/+12W on
+        // the benches). Measured: right 1384.4 / wrong
+        // 444.5 (3.11:1) of unique-field mass the gate
+        // was vetoing, zero movement on every standing
+        // bench, zero violations on all 8.247 valid
+        // forms (the waiver only touches forms that
+        // already passed the validity gate).
+        if rivals.isEmpty {
+            var fixed = best.word
+            // Keep his capitalisation.
+            if let first = w.first, first.isUppercase {
+                fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
+            }
+            return fixed
+        }
         let pf = fold(prev)
         let cw = bigramPairCount(pf, bestFold)
         // The runner-up's identity, the lab's way: among
@@ -2730,6 +2793,28 @@ class KeyboardViewController: UIInputViewController {
         // is the unique-sibling rule.
         guard let sibs = foldedSiblings[fw], sibs.count == 1,
               let only = sibs.first, only != typed else { return nil }
+        // v0.70i (Corrector Lab Phase 9, LABLOG entry #39):
+        // the two validity guards. The unique-sibling rule
+        // fires only on surfaces ABSENT from both lists, so
+        // a correct word the lists miss — "papás", whose
+        // group holds only "papas"; "instalo", whose group
+        // holds only "instaló" — was fired to its one wrong
+        // sibling (Brian's S75: TF stripped his correct
+        // "papás" twice). G1: never strip a diacritic he
+        // typed (fire only when the typed surface carries
+        // none — typed == its fold). G2v3: a typed surface
+        // the corroborated paradigm oracle recognises as a
+        // valid form (BigramData.paradigmValid) refuses.
+        // Measured: the papás class sealed (1.855W -> 0),
+        // the instalo class sealed (1.362W -> 0), corpora
+        // wrongs 42 -> 24 (std) at a rights cost that is
+        // overwhelmingly real verb twins demoted to chip
+        // taps — the doctrine-consistent side (never change
+        // a correct word; always offer a way back). TF
+        // stays context-free; twin arbitration by frames
+        // belongs to patterns 5/5b in the pattern stage.
+        guard typed == fw else { return nil }
+        guard !BigramData.paradigmValid.contains(typed) else { return nil }
         var fixed = only
         if let first = w.first, first.isUppercase {
             fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
@@ -2858,7 +2943,9 @@ class KeyboardViewController: UIInputViewController {
     /// The stage: pattern 1, then pattern 2, then
     /// pattern 3 — the lab's pattern_context order, with
     /// como admitted in v0.49i — then pattern 4, the
-    /// determiner-twin (v0.50i). Returns the swapped
+    /// determiner-twin (v0.50i), then patterns 5 and
+    /// 5b, the Phase 9 determiner arbitrations
+    /// (v0.70i, LABLOG entry #39). Returns the swapped
     /// surface or nil.
     private func patternContextFix(for w: String, folded fw: String) -> String? {
         if personal.contains(where: { fold($0) == fw }) { return nil }
@@ -2869,6 +2956,8 @@ class KeyboardViewController: UIInputViewController {
         if let r = patternAgreement(prev: prev, typed: w) { return r }
         if let r = patternComo(typed: w) { return r }
         if let r = patternDeterminerTwin(prev: prev, typed: w) { return r }
+        if let r = patternDeterminerGender(prev: prev, typed: w) { return r }
+        if let r = patternDeterminerPOS(prev: prev, typed: w) { return r }
         return nil
     }
 
@@ -3084,6 +3173,84 @@ class KeyboardViewController: UIInputViewController {
         guard let twin = BigramData.twinClass[fw] else { return nil }
         guard let last = prev.last, BigramData.twinDeterminers.contains(last) else { return nil }
         return twin
+    }
+
+    /// PATTERN 5 — determiner-gender arbitration
+    /// (Corrector Lab Phase 9, LABLOG entry #39;
+    /// experiments39d's pattern5 at its STRICT reading).
+    /// Brian's rule, stated 2026-12-06: "las papas" is
+    /// the potatoes, "los papás" is the dads — the
+    /// article's gender decides the twin. For the four
+    /// reviewed fold groups (BigramData.pattern5Groups:
+    /// papa/papas/ira/maharaja, RAE-verified), the
+    /// surface uniquely matching the previous
+    /// determiner's (gender, number) fires when it
+    /// differs from the typed surface. STRICT: any
+    /// other surface also carrying that gender — even
+    /// as a secondary reading — blocks the fire, so
+    /// "los papas" stays silent (the pope-plural
+    /// residue; the bar offers papás) and "el papa"
+    /// stays silent (pope-safe). The lenient reading
+    /// was priced and rejected under the
+    /// never-change-a-correct-word doctrine. irá is
+    /// marked verb in the table and never matches as
+    /// a noun: "la irá" -> "la ira", "el ira" silent.
+    /// Bench: strict det-frame 160/160 on the shipped
+    /// table (560/560 over the full census it was
+    /// reviewed from). The typed word must be
+    /// lowercase (the lab's gate); capitalisation is
+    /// preserved via patternCapitalise. My Words and
+    /// the never-correct list are untouchable, as in
+    /// every pattern.
+    private func patternDeterminerGender(prev: [String], typed w: String) -> String? {
+        let fw = fold(w)
+        if personal.contains(where: { fold($0) == fw }) || noCorrect.contains(fw) { return nil }
+        guard w == w.lowercased() else { return nil }
+        guard let group = BigramData.pattern5Groups[fw],
+              let last = prev.last,
+              let gn = BigramData.detGenderNumber[last] else { return nil }
+        let matches = group.filter { !$0.verb && $0.number == gn.n && $0.genders.contains(gn.g) }
+        guard matches.count == 1, matches[0].surface != w else { return nil }
+        return patternCapitalise(matches[0].surface, like: w)
+    }
+
+    /// PATTERN 5b — determiner-POS arbitration
+    /// (Corrector Lab Phase 9, LABLOG entry #39;
+    /// experiments39e's pattern5b). The verb twins
+    /// tildeFix's G2v3 guard now protects (instalo,
+    /// publico, sabia) are arbitrated by FRAME, not by
+    /// counts — the bigram tables are fold-level and
+    /// can never separate fold-twins (entry #39, M3):
+    ///   FWD  a plain oracle-valid twin straight after
+    ///        a determiner matching its accented
+    ///        sibling-as-noun can only be the noun:
+    ///        "el publico" -> "el público" (129 forms).
+    ///   REV  the accented sibling straight after an
+    ///        unambiguous subject pronoun can only be
+    ///        the verb: "yo público" -> "yo publico"
+    ///        (403 forms, 403/403 on both frame
+    ///        directions). Folded "el"/"tu" are NOT
+    ///        pronouns here — the article/possessive
+    ///        readings dominate.
+    /// Patterns may swap valid surfaces under frames;
+    /// TF's guards do not bind this stage. My Words
+    /// and the never-correct list are untouchable, as
+    /// in every pattern.
+    private func patternDeterminerPOS(prev: [String], typed w: String) -> String? {
+        let fw = fold(w)
+        if personal.contains(where: { fold($0) == fw }) || noCorrect.contains(fw) { return nil }
+        guard w == w.lowercased(), let last = prev.last else { return nil }
+        if w == fw, let e = BigramData.pattern5bFwd[fw],
+           let gn = BigramData.detGenderNumber[last],
+           e.genders.isEmpty || e.genders.contains(gn.g),
+           e.number == gn.n {
+            return e.sibling
+        }
+        if BigramData.pattern5bPronouns.contains(last),
+           let plain = BigramData.pattern5bRev[w] {
+            return plain
+        }
+        return nil
     }
 
     private func replaceCurrentWord(with fixed: String) {
@@ -3786,27 +3953,52 @@ class KeyboardViewController: UIInputViewController {
         addCompletions(dictWords, dictFolded)
         if lang == "bi" { addCompletions(WordLists.en, foldedEN) }
         // v0.19's tilde twin, now priced into the pool (plain first).
-        if lang != "en", prefix.count >= 4,
-           let last = prefix.lowercased().last,
-           "aeiou".contains(last) {
-            let longerExists = dictFolded.contains {
-                $0.count > fp.count && $0.hasPrefix(fp)
+        // v0.70i (Corrector Lab Phase 9, LABLOG entry #39):
+        // the twinClass path joins this site, and in a
+        // determiner frame the twin outranks the plain
+        // chip. Brian's S75 "mamas" committed plain by
+        // chip because the bar priced the pair plain-first
+        // (62 vs 61.5) even after "las" — the frame where
+        // pattern 4 would have fired mamás on a space
+        // completion, but a chip commit bypasses the judge.
+        // When the typed word is a twinClass fold (the
+        // plain form complete, mamas/version/cafe) the
+        // pair prices here regardless of the final letter
+        // (the vowel path below never saw s-final twins);
+        // when the last context token is one of pattern
+        // 4's 26 determiners, the twin prices at 63.0 —
+        // above the plain 62 — so the first chip IS the
+        // Spanish word. Bench: det-frame chip0 right 496
+        // (today 0), English frames unchanged.
+        if lang != "en" {
+            let lower = prefix.lowercased()
+            var twin: String? = nil
+            var classTwin = false
+            if lower == fp, let ct = BigramData.twinClass[fp] {
+                twin = ct
+                classTwin = true
+            } else if prefix.count >= 4,
+                      let last = lower.last, "aeiou".contains(last) {
+                let longerExists = dictFolded.contains {
+                    $0.count > fp.count && $0.hasPrefix(fp)
+                }
+                if !longerExists {
+                    let accents: [Character: Character] = ["a": "á", "e": "é", "i": "í", "o": "ó", "u": "ú"]
+                    if lower.hasSuffix("ia") {
+                        twin = String(lower.dropLast(2)) + "ía"
+                    } else if lower.hasSuffix("io") {
+                        twin = String(lower.dropLast(2)) + "ío"
+                    } else if let a = accents[last] {
+                        twin = String(lower.dropLast()) + String(a)
+                    }
+                }
             }
-            if !longerExists {
-                let accents: [Character: Character] = ["a": "á", "e": "é", "i": "í", "o": "ó", "u": "ú"]
-                let lower = prefix.lowercased()
-                var twin: String? = nil
-                if lower.hasSuffix("ia") {
-                    twin = String(lower.dropLast(2)) + "ía"
-                } else if lower.hasSuffix("io") {
-                    twin = String(lower.dropLast(2)) + "ío"
-                } else if let a = accents[last] {
-                    twin = String(lower.dropLast()) + String(a)
-                }
-                if let twin, twin != lower {
-                    addToPool(lower, 62 + contextBonus(lower))
-                    addToPool(twin, 61.5 + contextBonus(twin))
-                }
+            if let twin, twin != lower {
+                addToPool(lower, 62 + contextBonus(lower))
+                let detGate = classTwin
+                    && (contextFoldedTokens(before: prefix).last
+                        .map { BigramData.twinDeterminers.contains($0) } ?? false)
+                addToPool(twin, (detGate ? 63.0 : 61.5) + contextBonus(twin))
             }
         }
         // v0.19: iOS's own spell checker, priced in like everyone else.
@@ -4282,7 +4474,11 @@ class KeyboardViewController: UIInputViewController {
             }
             textDocumentProxy.insertText(" ")
             lastSpaceAt = Date()
-            autoShiftIfNeeded()
+            // v0.70i (LABLOG entry #40): the undo insert is
+            // verbatim like a saveable chip — the manual
+            // arm is spent and the display re-derives.
+            manualOnce = false
+            recomputeShift()
             updateSuggestions()
             return
         }
@@ -4329,7 +4525,7 @@ class KeyboardViewController: UIInputViewController {
                 } else if currentSuggestions.contains(where: { $0 != w }) {
                     diaryAct("K \(diaryForm(w))")
                 }
-                autoShiftIfNeeded()
+                recomputeShift()
                 updateSuggestions()
                 // The 📌 flash, exactly as the typing
                 // path's save shows it.
@@ -4369,7 +4565,7 @@ class KeyboardViewController: UIInputViewController {
                 textDocumentProxy.insertText(chosen)
             }
             lastSpaceAt = nil
-            autoShiftIfNeeded()
+            recomputeShift()
             updateSuggestions()
             return
         }
@@ -4414,8 +4610,13 @@ class KeyboardViewController: UIInputViewController {
         // never gets it.
         if !saveable, shift != .off {
             word = word.prefix(1).uppercased() + word.dropFirst()
-            if shift == .once { shift = .off; applyShiftVisuals() }
         }
+        // v0.70i (LABLOG entry #40): a chip completion
+        // spends the manual arm (generic and saveable
+        // alike); the recompute after the trailing space
+        // is what stops the saveable chip's arm dangling
+        // into the next word (the v0.39i leftover).
+        manualOnce = false
         textDocumentProxy.insertText(word)
         if EmojiData.wordEmojiValues.contains(word) {
             // v0.20: an emoji offer is not a word — never learn it or
@@ -4459,7 +4660,7 @@ class KeyboardViewController: UIInputViewController {
         // eats the space before . , ; : ! ? so "palabra!" stays hugged.
         textDocumentProxy.insertText(" ")
         lastSpaceAt = Date()   // v0.30i: the chip's space is space #1 for double-space -> ". "
-        autoShiftIfNeeded()
+        recomputeShift()
         updateSuggestions()
         // v0.37i: a saved word flashes its 📌, like a pin, so he
         // SEES the tap kept it.
@@ -5973,9 +6174,17 @@ class KeyboardViewController: UIInputViewController {
         }
         textDocumentProxy.insertText(out)
         if out.count == 1, let oc = out.first, oc.isLetter { localWord.append(oc); pendingUndo = nil; pendingPairKey = nil }
-        if shift == .once, text.count == 1, text.first!.isLetter {
-            shift = .off
-            applyShiftVisuals()   // update in place — never rebuild mid-typing
+        if text.count == 1, text.first!.isLetter {
+            // v0.70i (LABLOG entry #40): a typed letter
+            // consumes the one-shot arm and clears both
+            // manual latches, then the display re-derives
+            // (the context now ends with the letter, so
+            // it derives off; caps lock is untouched).
+            // Visuals update in place via setShift —
+            // never rebuild mid-typing.
+            manualOnce = false
+            manualOff = false
+            recomputeShift()
         }
         updateSuggestions()
     }
@@ -6107,14 +6316,14 @@ class KeyboardViewController: UIInputViewController {
                 for _ in 0..<trailing { textDocumentProxy.deleteBackward() }
                 textDocumentProxy.insertText(". ")
                 lastSpaceAt = nil
-                autoShiftIfNeeded()
+                recomputeShift()
                 updateSuggestions()
                 return
             }
         }
         textDocumentProxy.insertText(" ")
         lastSpaceAt = now
-        autoShiftIfNeeded()
+        recomputeShift()
         updateSuggestions()
     }
 
@@ -6283,6 +6492,7 @@ class KeyboardViewController: UIInputViewController {
             localWord = ""
             lastCompletedWord = nil
             textDocumentProxy.insertText("\n")
+            recomputeShift()
             updateSuggestions()
             return
         }
@@ -6290,12 +6500,12 @@ class KeyboardViewController: UIInputViewController {
         localWord = ""
         lastCompletedWord = nil   // v0.6: a new line starts a new phrase
         textDocumentProxy.insertText("\n")
-        // v0.19 (Brian): a new paragraph starts capitalised — set the
-        // shift HERE instead of trusting textDidChange to do it later.
-        if mode == .letters, shift == .off {
-            shift = .once
-            applyShiftVisuals()
-        }
+        // v0.70i (LABLOG entry #40): the direct arm that
+        // stood here is redundant — the context now ends
+        // with the newline, so the recompute derives the
+        // new paragraph's capital (and a manual-off
+        // latch ends its episode on the class change).
+        recomputeShift()
         updateSuggestions()
     }
 
@@ -6311,6 +6521,12 @@ class KeyboardViewController: UIInputViewController {
         pendingVariantKey = nil; pendingBaseChar = nil   // v0.4: base char may be gone
         textDocumentProxy.deleteBackward()
         if !localWord.isEmpty { localWord.removeLast() }
+        // v0.70i (LABLOG entry #40): a backspace re-derives
+        // the display — deleting the ". " that armed the
+        // capital now disarms it (the siN fix);
+        // textDidChange would cover this, the explicit
+        // call keeps the visuals synchronous with the tap.
+        recomputeShift()
         updateSuggestions()
     }
 
@@ -6329,6 +6545,7 @@ class KeyboardViewController: UIInputViewController {
                 self.tapCursorMoved = false   // v0.51i (T1)
                 self.textDocumentProxy.deleteBackward()
                 if !self.localWord.isEmpty { self.localWord.removeLast() }
+                self.recomputeShift()   // v0.70i: held deletes re-derive too
                 self.updateSuggestions()
             }
         case .ended, .cancelled, .failed:
@@ -6341,14 +6558,23 @@ class KeyboardViewController: UIInputViewController {
 
     @objc private func shiftTapped(_ sender: KeyButton) {
         let now = Date()
+        // v0.70i (LABLOG entry #40): his taps set the
+        // manual latches the recompute honours — an arm
+        // by tap persists through backspaces until a
+        // letter is typed; a disarm at a sentence start
+        // holds while that context holds.
         if let last = lastShiftTap, now.timeIntervalSince(last) < 0.35, shift == .once {
             shift = .locked          // double-tap while shifted = caps lock
+            manualOnce = false
+            manualOff = false
+        } else if shift == .off {
+            shift = .once
+            manualOnce = true
+            manualOff = false
         } else {
-            switch shift {
-            case .off: shift = .once
-            case .once: shift = .off
-            case .locked: shift = .off
-            }
+            shift = .off
+            manualOnce = false
+            manualOff = true
         }
         lastShiftTap = now
         applyShiftVisuals()
@@ -6373,12 +6599,82 @@ class KeyboardViewController: UIInputViewController {
 
     // MARK: - Auto-shift (never autocorrect — capitals only)
 
-    private func autoShiftIfNeeded() {
-        guard mode == .letters, shift == .off else { return }
-        let context = textDocumentProxy.documentContextBeforeInput ?? ""
-        if context.isEmpty || context.hasSuffix(". ") || context.hasSuffix("! ") || context.hasSuffix("? ") || context.hasSuffix("\n") {
-            shift = .once
-            applyShiftVisuals()
+    /// v0.70i (Corrector Lab Phase 9, LABLOG entry #40
+    /// Part A): the shift machine, re-derived from the
+    /// text. The shipped autoShiftIfNeeded only ever
+    /// ARMED (off -> once on ". "/"! "/"? "/"\\n"/empty)
+    /// and nothing ever disarmed: Brian's S127 "siN" —
+    /// a double space armed shift, he deleted the ". ",
+    /// and the arm survived into his next letter. The
+    /// corrected machine recomputes the display from
+    /// the text before the cursor on every change,
+    /// honouring his manual taps through two latches:
+    /// manualOnce (armed by tap; persists through
+    /// backspaces until a letter is typed or the
+    /// cursor moves) and manualOff (disarmed at a
+    /// sentence start; holds while that context holds,
+    /// clears when the context class changes). Caps
+    /// lock is never touched. Cursor-move and reopen
+    /// triggers clear both latches first. Bench: the
+    /// shipped machine showed 42 wrong displays over
+    /// 42 enumerated scenarios (25 capital-where-
+    /// lowercase, 17 lowercase-where-capital); this
+    /// machine shows 0, and the siN replay yields
+    /// "sin". Named conventions: an emoji at a
+    /// sentence start counts as content (next letter
+    /// lowercase); abbreviation periods ("e.g. ") arm,
+    /// as shipped.
+    private func recomputeShift(cursorMove: Bool = false) {
+        if shift == .locked { return }
+        if cursorMove {
+            manualOnce = false
+            manualOff = false
         }
+        if manualOnce {
+            setShift(.once)
+            return
+        }
+        let ss = isSentenceStart(textDocumentProxy.documentContextBeforeInput ?? "")
+        if manualOff {
+            if ss {
+                setShift(.off)
+                return
+            }
+            manualOff = false
+        }
+        setShift(ss ? .once : .off)
+    }
+
+    private func setShift(_ s: Shift) {
+        guard shift != s else { return }
+        shift = s
+        applyShiftVisuals()
+    }
+
+    /// Is the cursor at a sentence start? Empty
+    /// context, a Spanish opening mark (¡/¿) directly
+    /// before the cursor, a newline (with optional
+    /// indent spaces after it), or sentence-ending
+    /// punctuation (. ! ? …) followed by space(s) —
+    /// closers ("'”’)]») after sentence punctuation
+    /// count too. No trailing space means mid-flow:
+    /// not a sentence start. (LABLOG entry #40's
+    /// predicate, verbatim.)
+    private func isSentenceStart(_ ctx: String) -> Bool {
+        guard let last = ctx.last else { return true }
+        if last == "¡" || last == "¿" { return true }
+        var t = ctx
+        while t.last == " " { t.removeLast() }
+        guard let tl = t.last else { return true }
+        if tl == "\n" { return true }
+        if t.count == ctx.count { return false }
+        let sentEnd: Set<Character> = [".", "!", "?", "…"]
+        if sentEnd.contains(tl) { return true }
+        let closers: Set<Character> = ["\"", "'", "”", "’", ")", "]", "»"]
+        if closers.contains(tl), t.count >= 2,
+           sentEnd.contains(t[t.index(t.endIndex, offsetBy: -2)]) {
+            return true
+        }
+        return false
     }
 }
