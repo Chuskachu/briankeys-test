@@ -546,7 +546,7 @@ class KeyboardViewController: UIInputViewController {
         // v0.69i: read the field's return-key type BEFORE the
         // pages build, so the return key is born wearing the
         // right face (the cache was just emptied above).
-        fieldReturnKeyType = textDocumentProxy.returnKeyType
+        fieldReturnKeyType = textDocumentProxy.returnKeyType ?? .default
         // buildKeyboardNow, NOT buildKeyboard: the snapshot cover is
         // pointless (and possibly a blank flash) before first layout.
         buildKeyboardNow()
@@ -1434,7 +1434,7 @@ class KeyboardViewController: UIInputViewController {
             enter.tag = returnKeyTag
             if actionField {
                 styleReturnKey(enter, for: fieldReturnKeyType)
-                if textDocumentProxy.enablesReturnKeyAutomatically, proxyFieldIsEmpty() {
+                if textDocumentProxy.enablesReturnKeyAutomatically ?? false, proxyFieldIsEmpty() {
                     enter.alpha = 0.4   // dimmed while empty, still live
                 }
             }
@@ -6162,7 +6162,7 @@ class KeyboardViewController: UIInputViewController {
     /// auto-return field sitting empty) is refreshed on
     /// every call; it is paint only — the key stays live.
     private func refreshReturnKey() {
-        let t = textDocumentProxy.returnKeyType
+        let t = textDocumentProxy.returnKeyType ?? .default
         if t != fieldReturnKeyType {
             fieldReturnKeyType = t
             if mainStack != nil {
@@ -6177,7 +6177,7 @@ class KeyboardViewController: UIInputViewController {
     private func updateReturnKeyDim() {
         guard let btn = view.viewWithTag(returnKeyTag) else { return }
         let dim = isActionReturnKeyType(fieldReturnKeyType)
-            && textDocumentProxy.enablesReturnKeyAutomatically
+            && (textDocumentProxy.enablesReturnKeyAutomatically ?? false)
             && proxyFieldIsEmpty()
         btn.alpha = dim ? 0.4 : 1.0
     }
@@ -6225,7 +6225,7 @@ class KeyboardViewController: UIInputViewController {
         // only when it is really there: the one this very
         // touch committed. returnTapped takes its own
         // action branch from here.
-        if isActionReturnKeyType(textDocumentProxy.returnKeyType) {
+        if isActionReturnKeyType(textDocumentProxy.returnKeyType ?? .default) {
             let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
             if ctx.hasSuffix(" ") {
                 textDocumentProxy.deleteBackward()
@@ -6279,7 +6279,7 @@ class KeyboardViewController: UIInputViewController {
         // shipped path below (completeWord first, then
         // the newline, then the new-paragraph shift)
         // still governs ordinary fields, byte for byte.
-        if isActionReturnKeyType(textDocumentProxy.returnKeyType) {
+        if isActionReturnKeyType(textDocumentProxy.returnKeyType ?? .default) {
             localWord = ""
             lastCompletedWord = nil
             textDocumentProxy.insertText("\n")
