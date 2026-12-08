@@ -186,8 +186,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.75i"
-    private let versionMarker = "MyKeys v0.75i Cursor"
+    private let appVersionShort = "v0.76i"
+    private let versionMarker = "MyKeys v0.76i Preguntas"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -383,7 +383,19 @@ class KeyboardViewController: UIInputViewController {
     /// suppressResync guards the cursor round trip
     /// so textDidChange/selectionDidChange ignore
     /// the synthetic move.
-    private var pendingMarkUndo: (mark: String, placementClass: String, firstWordFold: String)?
+    /// v0.76i (LABLOG entry #49): the mark undo
+    /// offer also carries pattern 8's retro-?/!
+    /// tilde payload when the closing keystroke
+    /// tilded a word — one tap then undoes mark
+    /// and tilde together and blacklists both
+    /// frames. mark == "" is a tilde-only offer
+    /// (the ¿ was already in the sentence, or the
+    /// mark gate declined); closing is the
+    /// keystroke's mark, which markUndoVisible
+    /// reads instead of deriving it from mark.
+    private var pendingMarkUndo: (mark: String, placementClass: String, firstWordFold: String,
+                                  tilde: (original: String, corrected: String, frameKey: String, tokenIndex: Int)?,
+                                  closing: Character)?
     private var suppressResync = false
     private var markBlacklist: Set<String> =
         Set(UserDefaults.standard.stringArray(forKey: "bk_mark_blacklist_v1") ?? [])
@@ -408,6 +420,14 @@ class KeyboardViewController: UIInputViewController {
     // whole pattern stage). It lives and dies exactly
     // with pendingUndo, like pendingPairKey.
     private var pendingPatternFrame: String? = nil
+    /// v0.76i (LABLOG entry #49): pattern 8's
+    /// forward fire stashes its frame key here so
+    /// completeWord records it (not the generic
+    /// prev+fold key) as the undo's blacklist
+    /// entry — the retro branch keys its frames
+    /// fold+prev+next-class, and both roads must
+    /// honour the same undo.
+    private var p8StashedFrameKey: String? = nil
     private let noCorrectKey = "bk_nocorrect_v1"
     private lazy var noCorrect: Set<String> = Set(wordStore.stringArray(forKey: noCorrectKey) ?? [])
     // v0.71i (LABLOG entry #41): the pattern stage's
@@ -1787,7 +1807,25 @@ class KeyboardViewController: UIInputViewController {
                 // is then judged exactly as before (a
                 // fire on it replaces the retro undo
                 // offer — one undo chip, the newest fix).
-                if viaSpace, let retro = pattern7Retro(typed: w) {
+                // v0.76i (LABLOG entry #49): pattern
+                // 8's retro takes the same seat, first
+                // — its folds are disjoint from pattern
+                // 7's, and one retro fire per completion
+                // keeps the undo chip unambiguous. It
+                // runs on punctuation completions too:
+                // the deciding word may end the
+                // sentence ("no se que quieres.").
+                if let retro8 = pattern8Retro(typed: w, punct: punct) {
+                    retroDiary = (typed: retro8.diaryTyped, final: retro8.diaryFinal)
+                    pendingUndo = (original: retro8.original,
+                                   corrected: retro8.corrected)
+                    pendingUndoForms = nil
+                    pendingPairKey = nil
+                    pendingPatternFrame = retro8.frameKey
+                    if retro8.prevIsCandidate {
+                        lastCompletedWord = retro8.diaryFinal
+                    }
+                } else if viaSpace, let retro = pattern7Retro(typed: w) {
                     retroDiary = (typed: retro.original, final: retro.surface)
                     pendingUndo = (original: retro.original + " " + w,
                                    corrected: retro.surface + " " + w)
@@ -1814,8 +1852,10 @@ class KeyboardViewController: UIInputViewController {
                     // previous token is no longer readable
                     // the same way.
                     let patternFrame = judged.channel == .pt
-                        ? (contextFoldedTokens(before: w).last ?? "") + "\u{1}" + fold(w)
+                        ? (p8StashedFrameKey
+                           ?? (contextFoldedTokens(before: w).last ?? "") + "\u{1}" + fold(w))
                         : nil
+                    p8StashedFrameKey = nil
                     replaceCurrentWord(with: fixed)
                     final = fixed
                     diaryKind = .fix(judged.channel ?? .ed)
@@ -2018,7 +2058,22 @@ class KeyboardViewController: UIInputViewController {
         // valid-word guard that would otherwise protect
         // the English reading. See scrambledTwinFix.
         if !noCorrect.contains(fw), let t = scrambledTwinFix(for: w, folded: fw) { return (t, .fixed, .tw) }
-        if foldedESSet.contains(fw) || foldedENSet.contains(fw) { return (nil, .guardRefusal, nil) }
+        if foldedESSet.contains(fw) || foldedENSet.contains(fw) {
+            // v0.76i (LABLOG entry #49, Part C): the
+            // cross-language lock-yield. A list-valid
+            // word that belongs to the OTHER language
+            // (perp, EN slang one edit from pero)
+            // loses its lock inside a decisive
+            // sentence of this one — and only toward
+            // a top-100 word of this language, behind
+            // the validity shield, the F-J field, a
+            // +2.0 surcharge and the #47 stand-downs.
+            // Diary guard bench: 0 true wrongs; the
+            // refusal stays a guard refusal, so pair
+            // memory never speaks over a valid word.
+            if let y = lockYieldFix(for: w, folded: fw) { return (y, .fixed, .ed) }
+            return (nil, .guardRefusal, nil)
+        }
         if foldedSeeds.contains(fw) { return (nil, .guardRefusal, nil) }
         if personal.contains(where: { fold($0) == fw }) { return (nil, .guardRefusal, nil) }
         for (surface, count) in learned where count >= 2 && fold(surface) == fw { return (nil, .guardRefusal, nil) }
@@ -2032,6 +2087,38 @@ class KeyboardViewController: UIInputViewController {
         return (v.fix, v.refusal, v.channel)
     }
 
+    /// v0.76i (LABLOG entry #49, Part C v2): the
+    /// lock-yield's gates before the ED field runs
+    /// — decisive W3D2 vote, belonging (dom-rank
+    /// absent or >= 10,000, other-rank <= 30,000,
+    /// ratio >= 5), the dom-validity shield, and
+    /// Principle #1 (seeds, My Words, learned and
+    /// the never-correct list keep the lock). The
+    /// field itself (edVerdict, lockYield: true)
+    /// adds the +2.0 surcharge, the winner-rank
+    /// gate (dom-rank <= 100 and dom-assigned) and
+    /// the #47 stand-downs unchanged.
+    private func lockYieldFix(for w: String, folded fw: String) -> String? {
+        guard lang == "bi", fw.count >= 4 else { return nil }
+        if foldedSeeds.contains(fw) { return nil }
+        if personal.contains(where: { fold($0) == fw }) { return nil }
+        for (surface, count) in learned where count >= 2 && fold(surface) == fw {
+            return nil
+        }
+        if noCorrect.contains(fw) { return nil }
+        guard let dom = edDominantLang(before: w) else { return nil }
+        let rd = (dom == "es" ? pairRankES : pairRankEN)[fw] ?? Int.max
+        let ro = (dom == "es" ? pairRankEN : pairRankES)[fw] ?? Int.max
+        guard ro <= 30000, rd >= 10000 else { return nil }
+        if rd != Int.max && Double(rd) / Double(max(ro, 1)) < 5.0 { return nil }
+        if dom == "es" {
+            if BigramData.p8ShieldES.contains(fw) { return nil }
+        } else if BigramData.p8ShieldEN.contains(fw) {
+            return nil
+        }
+        return edVerdict(for: w, folded: fw, lockYield: true).fix
+    }
+
     /// The edit-based verdict (autoFixDetailed's old
     /// tail, extracted v0.72i): candidate gathering,
     /// the margin rules and the twin-path arbitration,
@@ -2042,7 +2129,7 @@ class KeyboardViewController: UIInputViewController {
     /// winner refutes it). Callers must have passed
     /// the guards above — this helper judges only
     /// candidate-stage words.
-    private func edVerdict(for w: String, folded fw: String)
+    private func edVerdict(for w: String, folded fw: String, lockYield: Bool = false)
         -> (fix: String?, refusal: FixRefusal, channel: FixChannel?, winnerFold: String?) {
         // v0.73i (Corrector Lab Phase 9, LABLOG entry
         // #46): the LANGUAGE-CONDITIONED ED field
@@ -2332,7 +2419,14 @@ class KeyboardViewController: UIInputViewController {
                 } else if twinFitConfirmed(typed: w, twinFold: twinFold,
                                            plainFold: fold(plain.word)) {
                     // (b) confirmed: the twin fires,
-                    // whichever seat it held.
+                    // whichever seat it held. v0.76i:
+                    // under the lock-yield the +2.0
+                    // surcharge prices every twin fire
+                    // out (its gap is under 3 by
+                    // construction) — the lab's judge
+                    // applies the surcharge to the same
+                    // fire, so the yield stays silent.
+                    if lockYield { return (nil, .margin, nil, bestFold) }
                     var fixed = twin.word
                     // Keep his capitalisation.
                     if let first = w.first, first.isUppercase {
@@ -2351,6 +2445,15 @@ class KeyboardViewController: UIInputViewController {
             }
         }
         guard j.marginFires else { return (nil, .margin, nil, bestFold) }
+        // v0.76i (LABLOG entry #49, Part C): the
+        // lock-yield surcharge — a valid word's
+        // lock yields only to a fire clearing its
+        // required margin +2.0 (perp's gap 9.85
+        // against 6.0; +4.0 was priced and kills
+        // the specimen).
+        if lockYield && j.gap < j.needed + 2.0 {
+            return (nil, .margin, nil, bestFold)
+        }
         if let dom {
             // (S2) the conditioned-release surcharge: a
             // fire the shipped field refused must clear
@@ -2442,6 +2545,20 @@ class KeyboardViewController: UIInputViewController {
            best.kind == .substitution, best.rank != nil,
            let cost = editCostOne(fw, bestFold), cost >= 3.0 {
             return (nil, .margin, nil, bestFold)
+        }
+        // v0.76i (LABLOG entry #49, Part C v2): the
+        // winner-rank gate — the lock yields only
+        // toward a very common word of the dominant
+        // language (dom-rank <= 100, dom-assigned).
+        // R_W300 was priced (R11/W0) but exposes
+        // problem/moment; not shipped.
+        if lockYield {
+            guard let dom else { return (nil, .margin, nil, bestFold) }
+            let rd = (dom == "es" ? pairRankES : pairRankEN)[bestFold] ?? Int.max
+            let ro = (dom == "es" ? pairRankEN : pairRankES)[bestFold] ?? Int.max
+            guard rd <= 100 && rd < ro else {
+                return (nil, .margin, nil, bestFold)
+            }
         }
         var fixed = best.word
         // Keep his capitalisation.
@@ -3529,6 +3646,12 @@ class KeyboardViewController: UIInputViewController {
         if let r = patternTenseFrames(prev: prev, prevSurf: contextSurfaceTokens(before: w), typed: w) { return r }
         if let r = patternAgreement(prev: prev, typed: w) { return r }
         if let r = patternComo(typed: w) { return r }
+        // v0.76i (LABLOG entry #49): pattern 8's
+        // forward road — interrogative/estar twins
+        // decidable at the word's own completion
+        // (terminator punctuation is the lookahead;
+        // the rest defers to the retro below).
+        if let r = pattern8Forward(prev: prev, typed: w, punct: punct) { return r }
         if let r = patternDeterminerTwin(prev: prev, typed: w) { return r }
         if let r = patternDeterminerGender(prev: prev, typed: w) { return r }
         if let r = patternDeterminerPOS(prev: prev, typed: w) { return r }
@@ -4306,6 +4429,754 @@ class KeyboardViewController: UIInputViewController {
         return tokens
     }
 
+    // MARK: - v0.76i: pattern 8 (LABLOG #49)
+
+    /// PATTERN 8 — interrogative/exclamative tildes,
+    /// the estar twins, and (in autoFixDetailed) the
+    /// cross-language lock-yield (Corrector Lab
+    /// LABLOG entry #49; experiments49f/g/h finals).
+    /// Valid plain surfaces whose tilde twin grammar
+    /// decides: "¿A que hora…?" -> qué, "ya esta" ->
+    /// está, "que frio!" -> ¡Qué frío!. One judge
+    /// (p8Decide) serves three roads: the forward
+    /// road at the candidate's own completion
+    /// (pattern8Forward, inside the pattern stage —
+    /// terminator punctuation is its lookahead), the
+    /// N+1 retro at later completions
+    /// (pattern8Retro, pattern 7's seat — the
+    /// candidate is re-judged at each completion
+    /// until its lookahead suffices, deferring
+    /// rather than guessing), and the retro-?/! at
+    /// the closing keystroke (pattern8MarkTilde,
+    /// beside mechanism (a)). Bench: A audited
+    /// R491,298/W2,200 p.996, B audited
+    /// R262,957/W1,769 p.993 (2,254,200 OPUS rows).
+    /// Gates: typed lowercase or sentence-initial
+    /// capital (capital preserved); My Words and
+    /// seeds exempt (Principle #1); undo blacklists
+    /// the frame (fold+prev+next-class), never the
+    /// word family. Tables ship in BigramData
+    /// (p8*); the classer replicates the lab's
+    /// next_class with its gerund/infinitive
+    /// overrides.
+
+    /// One sentence token for pattern 8's judge:
+    /// surface, fold, and grapheme offsets in the
+    /// context string it was read from.
+    private struct P8Token {
+        var surf: String
+        var fold: String
+        var start: Int
+        var end: Int
+    }
+
+    private enum P8Verdict { case fire(String), silent, defer }
+
+    /// The judge's window on one candidate.
+    private struct P8Ctx {
+        var tokens: [P8Token]
+        var idx: Int
+        var clauseStart: Int
+        var openQ: Bool
+        var term: Character?
+        var terminated: Bool
+        var fw: String { tokens[idx].fold }
+        var prev1: String? { idx > 0 ? tokens[idx - 1].fold : nil }
+        var prev1Surf: String? { idx > 0 ? tokens[idx - 1].surf : nil }
+        var prev2: String? { idx > 1 ? tokens[idx - 2].fold : nil }
+        var next1: String? { idx + 1 < tokens.count ? tokens[idx + 1].fold : nil }
+        var next1Surf: String? { idx + 1 < tokens.count ? tokens[idx + 1].surf : nil }
+        var next2: String? { idx + 2 < tokens.count ? tokens[idx + 2].fold : nil }
+        var next2Surf: String? { idx + 2 < tokens.count ? tokens[idx + 2].surf : nil }
+        var next3: String? { idx + 3 < tokens.count ? tokens[idx + 3].fold : nil }
+        var preClause: [String] { tokens[clauseStart..<idx].map { $0.fold } }
+        var preSent: [String] { tokens[..<idx].map { $0.fold } }
+    }
+
+    /// The current sentence's tokens, read from the
+    /// context's end backwards exactly as
+    /// retroInsertOpeningMark extracts its sentence
+    /// (abbreviations do not split; a sentence
+    /// longer than 1000 characters with no boundary
+    /// yields no tokens and pattern 8 stays silent).
+    /// Clause starts follow the bench's separators
+    /// (,;:); openQ records a ¿ standing before
+    /// each token.
+    private func p8Sentence(_ ctx: String)
+        -> (tokens: [P8Token], clauseStart: [Int], openQ: [Bool]) {
+        let chars = Array(ctx)
+        var start = 0
+        var found = chars.count <= 1000
+        var i = chars.count - 1
+        let floor = max(0, chars.count - 1000)
+        while i >= floor {
+            let c = chars[i]
+            if c == "\n" { start = i + 1; found = true; break }
+            if (c == "." || c == "!" || c == "?" || c == "…"),
+               i + 1 < chars.count, chars[i + 1] == " " {
+                if c == "." && markAbbreviation(chars, dotAt: i) {
+                    i -= 1; continue
+                }
+                start = i + 1; found = true; break
+            }
+            i -= 1
+        }
+        guard found else { return ([], [], []) }
+        var tokens: [P8Token] = []
+        var clauseStart: [Int] = []
+        var openQ: [Bool] = []
+        var clause = 0
+        var qSeen = false
+        var j = start
+        while j < chars.count {
+            let c = chars[j]
+            if c.isLetter {
+                var surf = ""
+                let s = j
+                while j < chars.count && chars[j].isLetter {
+                    surf.append(chars[j]); j += 1
+                }
+                tokens.append(P8Token(surf: surf, fold: fold(surf), start: s, end: j))
+                clauseStart.append(clause)
+                openQ.append(qSeen)
+            } else {
+                if c == "¿" { qSeen = true }
+                if c == "," || c == ";" || c == ":" { clause = tokens.count }
+                j += 1
+            }
+        }
+        return (tokens, clauseStart, openQ)
+    }
+
+    /// The lab's next_class, order preserved: closed
+    /// classes first, then the effective participle
+    /// test, strong noun-likes, the effective
+    /// subjunctive test, verb folds, noun-likes,
+    /// any other ES word (CONTENT), else UNKNOWN.
+    private func p8ClassPlain(_ f: String?) -> String {
+        guard let f else { return "END" }
+        if BigramData.p8Dets.contains(f) { return "DET" }
+        if BigramData.p8Preps.contains(f) { return "PREP" }
+        if BigramData.p8Prons.contains(f) { return "PRON" }
+        if BigramData.p8Advs.contains(f) { return "ADV" }
+        if BigramData.p8PartEff.contains(f) { return "PART" }
+        if BigramData.p8NounStrong.contains(f) { return "NOUN" }
+        if BigramData.p8SubjEff.contains(f) { return "SUBJ" }
+        if BigramData.p8VerbAll.contains(f) { return "VERB" }
+        if BigramData.p8Nounlike.contains(f) { return "NOUN" }
+        if foldedESSet.contains(f) { return "CONTENT" }
+        return "UNKNOWN"
+    }
+
+    private func p8IsGer(_ f: String?) -> Bool {
+        guard let f else { return false }
+        if BigramData.p8Ger.contains(f) { return true }
+        for c in ["me", "te", "se", "le", "les", "lo", "la", "los", "las", "nos", "os"] {
+            if f.hasSuffix(c) && BigramData.p8Ger.contains(String(f.dropLast(c.count))) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// next1's class (the bench Row's override: a
+    /// gerund reads GER, an infinitive VERB).
+    private func p8Class1(_ f: String?) -> String {
+        if p8IsGer(f) { return "GER" }
+        if let f, BigramData.p8Inf.contains(f) { return "VERB" }
+        return p8ClassPlain(f)
+    }
+
+    /// next2's class (gerund override only).
+    private func p8Class2(_ f: String?) -> String {
+        if p8IsGer(f) { return "GER" }
+        return p8ClassPlain(f)
+    }
+
+    /// The lab's verbish: finite, participle,
+    /// subjunctive, gerund or infinitive folds, or
+    /// a clitic-carrying stem of one (digale ->
+    /// diga).
+    private func p8Verbish(_ f: String?) -> Bool {
+        guard let f else { return false }
+        if BigramData.p8Finite.contains(f) || BigramData.p8Part.contains(f)
+            || BigramData.p8Subj2.contains(f) || p8IsGer(f)
+            || BigramData.p8Inf.contains(f) {
+            return true
+        }
+        for c in ["me", "te", "se", "le", "les", "lo", "la", "los", "las", "nos", "os"] {
+            if f.hasSuffix(c) && f.count > c.count + 2 {
+                let stem = String(f.dropLast(c.count))
+                if BigramData.p8Finite.contains(stem)
+                    || BigramData.p8Subj2.contains(stem)
+                    || BigramData.p8VerbAll.contains(stem) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private func p8ObjRate(_ f: String?) -> Int? {
+        guard let f else { return nil }
+        return BigramData.p8ObjRates[f]
+    }
+
+    private func p8GenderOf(_ f: String?) -> String {
+        guard let f else { return "?" }
+        if let g = BigramData.p8Gender[f] { return g }
+        if f.hasSuffix("os") || f.hasSuffix("o") { return "m" }
+        if f.hasSuffix("as") || f.hasSuffix("a") { return "f" }
+        return "?"
+    }
+
+    private func p8Capitalised(_ surf: String?) -> Bool {
+        surf?.first?.isUppercase == true
+    }
+
+    private func p8FrameKey(fw: String, prev1: String?, nclass: String) -> String {
+        "p8\u{1}" + fw + "\u{1}" + (prev1 ?? "") + "\u{1}" + nclass
+    }
+
+    /// A pattern-8 fire is blocked iff the stage
+    /// frame key (prev+fold, what a forward fire's
+    /// undo records) or the p8 key (fold+prev+
+    /// next-class, what a retro fire's undo
+    /// records) stands in the blacklist.
+    private func p8Blocked(fw: String, prev1: String?, nextClass: String?) -> Bool {
+        if patternBlacklist.contains((prev1 ?? "") + "\u{1}" + fw) { return true }
+        let prefix = "p8\u{1}" + fw + "\u{1}" + (prev1 ?? "") + "\u{1}"
+        if let nc = nextClass {
+            // A forward fire made before its next
+            // word existed recorded the NEXT class;
+            // its undo must block the retro too.
+            return patternBlacklist.contains(prefix + nc)
+                || patternBlacklist.contains(prefix + "NEXT")
+        }
+        return patternBlacklist.contains(where: { $0.hasPrefix(prefix) })
+    }
+
+    private func p8ClauseInitial(_ c: P8Ctx) -> Bool {
+        let pre = c.preClause
+        return pre.count <= 2
+            && pre.allSatisfy { BigramData.p8Connect.contains($0) || BigramData.p8Preps.contains($0) }
+    }
+
+    private func p8SentInitial(_ c: P8Ctx) -> Bool {
+        let pre = c.preSent
+        return pre.count <= 2
+            && pre.allSatisfy { BigramData.p8Connect.contains($0) || BigramData.p8Preps.contains($0) }
+    }
+
+    private func p8PreHasVerb(_ c: P8Ctx, introOk: Bool) -> Bool {
+        for p in c.preSent {
+            if introOk && BigramData.p8Intro.contains(p) { continue }
+            if p8Verbish(p) { return true }
+        }
+        return false
+    }
+
+    /// The subjunctive scan: the first non-clitic
+    /// of next1..3 decides; nil = the evidence is
+    /// not in yet (defer).
+    private func p8SubjScan(_ c: P8Ctx) -> Bool? {
+        for t in [c.next1, c.next2, c.next3] {
+            guard let t else { return c.terminated ? false : nil }
+            if BigramData.p8Clitics.contains(t) { continue }
+            return BigramData.p8Subj2.contains(t)
+        }
+        return false
+    }
+
+    /// que+si+verbish: after "si", clitics are
+    /// skipped and the first real token decides
+    /// (que si lo hizo — hizo is verbish through
+    /// the paradigm folds). nil = defer.
+    private func p8SiVerbish(_ c: P8Ctx) -> Bool? {
+        var k = c.idx + 2
+        while k < c.tokens.count {
+            let t = c.tokens[k].fold
+            if BigramData.p8Clitics.contains(t) { k += 1; continue }
+            return p8Verbish(t)
+        }
+        return c.terminated ? false : nil
+    }
+
+    /// A finite verb later in the sentence with no
+    /// interrogative between (cuando's temporal-
+    /// adjunct block; y/o-coordination exempts).
+    private func p8LaterFiniteVerb(_ c: P8Ctx) -> Bool {
+        var seenVerb = false
+        var k = c.idx + 1
+        while k < c.tokens.count {
+            let w = c.tokens[k].fold
+            if BigramData.p8Interrog[w] != nil { return false }
+            if BigramData.p8Finite.contains(w) || BigramData.p8Ser.contains(w) {
+                if !seenVerb { seenVerb = true; k += 1; continue }
+                let prev = c.tokens[k - 1].fold
+                if prev == "y" || prev == "o" || prev == "e" { k += 1; continue }
+                return true
+            }
+            k += 1
+        }
+        return false
+    }
+
+    private func p8AskPrev(_ c: P8Ctx) -> Bool {
+        if let p1 = c.prev1, BigramData.p8AskPrev.contains(p1) { return true }
+        if c.prev1Surf == "sé" { return true }
+        if c.prev2 == "no" && c.prev1 == "se" { return true }
+        if c.prev2 == "no",
+           let p1 = c.prev1, ["sabes", "sabe", "saben", "sabemos"].contains(p1) {
+            return true
+        }
+        return false
+    }
+
+    /// The pattern-8 judge. Returns the accented
+    /// surface (lowercase; callers capitalise),
+    /// silence, or defer — the lookahead this
+    /// candidate needs has not been typed yet.
+    private func p8Decide(_ idx: Int, tokens: [P8Token], clauseStart: [Int],
+                          openQ: [Bool], term: Character?, terminated: Bool) -> P8Verdict {
+        let tok = tokens[idx]
+        let fw = tok.fold
+        let estar = BigramData.p8Estar[fw]
+        guard estar != nil || BigramData.p8Interrog[fw] != nil else { return .silent }
+        let c = P8Ctx(tokens: tokens, idx: idx, clauseStart: clauseStart[idx],
+                      openQ: openQ[idx], term: term, terminated: terminated)
+        // Capital gate: lowercase, or a capital at
+        // the sentence's first word.
+        if tok.surf != fw {
+            let cap = fw.prefix(1).uppercased() + fw.dropFirst()
+            guard tok.surf == cap && c.preSent.isEmpty else { return .silent }
+        }
+        if personal.contains(where: { fold($0) == fw }) { return .silent }
+        if foldedSeeds.contains(fw) { return .silent }
+        let nclass = p8Class1(c.next1)
+        if p8Blocked(fw: fw, prev1: c.prev1,
+                     nextClass: (c.next1 != nil || terminated) ? nclass : nil) {
+            return .silent
+        }
+        if let estar { return p8EstarDecide(c, accented: estar) }
+        return p8InterrogDecide(c, accented: BigramData.p8Interrog[fw]!)
+    }
+
+    /// Part B — the estar twins by next-token
+    /// class (b_v4: b_v3 plus the three 49h
+    /// blocks). Decided at N+1; branches that read
+    /// next2 defer until it exists.
+    private func p8EstarDecide(_ c: P8Ctx, accented: String) -> P8Verdict {
+        let fw = c.fw
+        let nclass = p8Class1(c.next1)
+        let n2class = p8Class2(c.next2)
+        let leftStrong = (c.prev1.map { BigramData.p8StrongLeft.contains($0) } ?? false)
+            || c.prev1Surf == "él"
+        let prevVerb = p8Verbish(c.prev1)
+            && !(c.prev1.map { ["que", "se", "me", "te", "le", "lo", "ya", "no", "si", "y", "como", "donde"].contains($0) } ?? false)
+        if fw == "este" {
+            let licensed = (c.prev1.map { BigramData.p8EsteLeft.contains($0) } ?? false)
+                || c.prev1Surf == "él"
+            if !licensed { return .silent }
+        }
+        guard c.next1 != nil || c.terminated else { return .defer }
+        // 49h blocks.
+        let pv49h = p8Verbish(c.prev1)
+            && !(c.prev1.map { ["ya", "no", "si", "como", "donde", "que"].contains($0) } ?? false)
+        if nclass == "PART" && pv49h { return .silent }
+        if nclass == "UNKNOWN",
+           let p1 = c.prev1, BigramData.p8Preps.contains(p1) {
+            return .silent
+        }
+        if nclass == "PREP" && c.next1 == "de" {
+            if let n2 = c.next2 {
+                if BigramData.p8LocDe.contains(n2) { return .silent }
+            } else if !c.terminated {
+                return .defer
+            }
+        }
+        switch nclass {
+        case "DET":
+            return .fire(accented)
+        case "NOUN":
+            let g = p8GenderOf(c.next1)
+            let dem = fw == "este" ? "m" : "f"
+            if g != "?" && g != dem { return .fire(accented) }
+            if let n1 = c.next1, BigramData.p8AdjWords.contains(n1),
+               (leftStrong || c.prev1 == nil), !prevVerb {
+                if c.next2 == nil && !c.terminated { return .defer }
+                if ["END", "PREP", "ADV", "PART"].contains(n2class) {
+                    return .fire(accented)
+                }
+            }
+            return .silent
+        case "CONTENT":
+            if c.next2 == nil && !c.terminated { return .defer }
+            return (n2class != "NOUN" && !prevVerb) ? .fire(accented) : .silent
+        case "PART":
+            if c.next2 == nil && !c.terminated { return .defer }
+            return (n2class != "VERB" && n2class != "GER") ? .fire(accented) : .silent
+        case "ADV":
+            return (c.next1.map { !BigramData.p8TimeNouns.contains($0) } ?? false)
+                ? .fire(accented) : .silent
+        case "PREP", "GER":
+            return .fire(accented)
+        case "VERB":
+            return (c.next1.map { BigramData.p8VerbAdj.contains($0) } ?? false)
+                ? .fire(accented) : .silent
+        case "UNKNOWN":
+            return (fw != "este" && !prevVerb) ? .fire(accented) : .silent
+        case "PRON":
+            if (c.next1.map { BigramData.p8SubjPron.contains($0) } ?? false)
+                || c.next1Surf == "él" {
+                return .fire(accented)
+            }
+            if c.next2 == nil && !c.terminated { return .defer }
+            return n2class == "GER" ? .fire(accented) : .silent
+        case "END":
+            if fw == "este" { return .silent }
+            if c.prev1Surf == "él" { return .fire(accented) }
+            if let p1 = c.prev1, BigramData.p8StrongLeft.contains(p1) {
+                return .fire(accented)
+            }
+            if c.prev1 == nil && c.term == "!" { return .fire(accented) }
+            if fw == "estas" && c.prev2 == "que" { return .fire(accented) }
+            return .silent
+        default:
+            return .silent
+        }
+    }
+
+    /// Part A — the interrogative roads. At a
+    /// terminator the whole clause is evidence;
+    /// mid-sentence, the forward (¿ present),
+    /// por+que and indirect roads run with
+    /// deferral where their lookahead is missing.
+    private func p8InterrogDecide(_ c: P8Ctx, accented: String) -> P8Verdict {
+        if c.term == "?" {
+            let v = p8A1(c, needTerm: true, accented: accented)
+            if case .fire = v { return v }
+            let v2 = p8A2b(c, accented: accented)
+            if case .fire = v2 { return v2 }
+            return p8A2(c, accented: accented)
+        }
+        if c.term == "!" { return p8A3(c, accented: accented) }
+        if c.term == "." {
+            if c.openQ {
+                let v = p8A1(c, needTerm: false, accented: accented)
+                if case .fire = v { return v }
+            }
+            let v2 = p8A2b(c, accented: accented)
+            if case .fire = v2 { return v2 }
+            return p8A2(c, accented: accented)
+        }
+        var deferred = false
+        if c.openQ {
+            let v = p8A1(c, needTerm: false, accented: accented)
+            if case .fire = v { return v }
+            if case .defer = v { deferred = true }
+        }
+        let v2 = p8A2b(c, accented: accented)
+        if case .fire = v2 { return v2 }
+        if case .defer = v2 { deferred = true }
+        let v3 = p8A2(c, accented: accented)
+        if case .fire = v3 { return v3 }
+        if case .defer = v3 { deferred = true }
+        return deferred ? .defer : .silent
+    }
+
+    /// A1 — the clause-initial frame (retro-? with
+    /// needTerm, forward without). Audited .996.
+    private func p8A1(_ c: P8Ctx, needTerm: Bool, accented: String) -> P8Verdict {
+        if needTerm && c.term != "?" { return .silent }
+        let fw = c.fw
+        if fw == "que" || fw == "como" || fw == "cuando" {
+            if !p8SentInitial(c) {
+                let ok = p8ClauseInitial(c) && c.preSent.count <= 2
+                    && !p8PreHasVerb(c, introOk: false)
+                    && !c.preSent.contains(where: { BigramData.p8Prons.contains($0) })
+                if !ok { return .silent }
+            }
+        } else {
+            if !p8ClauseInitial(c) { return .silent }
+            if !p8SentInitial(c) && p8PreHasVerb(c, introOk: false) {
+                return .silent
+            }
+        }
+        if fw == "que" || fw == "cuando" {
+            switch p8SubjScan(c) {
+            case .some(true): return .silent
+            case .none: return .defer
+            case .some(false): break
+            }
+        }
+        if fw == "que" && c.next1 == "si" {
+            switch p8SiVerbish(c) {
+            case .some(true): return .silent
+            case .none: return .defer
+            case .some(false): break
+            }
+        }
+        let nclass = p8Class1(c.next1)
+        let n2class = p8Class2(c.next2)
+        if fw == "que" && nclass == "DET" && n2class == "NOUN" {
+            if p8Capitalised(c.next2Surf) { return .silent }
+            guard let v = c.next3 else { return c.terminated ? .silent : .defer }
+            if p8ClassPlain(v) == "PART" { return .silent }
+            guard let r = p8ObjRate(v) else { return .silent }
+            if r < 300 { return .silent }
+        }
+        if fw == "cuando" {
+            if nclass == "DET" && n2class == "NOUN" {
+                if let v = c.next3 {
+                    let cl = p8ClassPlain(v)
+                    if cl == "VERB" || cl == "GER" { return .silent }
+                } else if !c.terminated {
+                    return .defer
+                }
+            }
+            if !c.terminated { return .defer }
+            if p8LaterFiniteVerb(c) { return .silent }
+        }
+        if fw == "cuanto" && c.prev1 == "en" {
+            switch p8SubjScan(c) {
+            case .some(true): return .silent
+            case .none: return .defer
+            case .some(false): break
+            }
+        }
+        if fw == "como" {
+            if c.next1 == nil && !c.terminated { return .defer }
+            if nclass == "PREP" { return .silent }
+            if p8Capitalised(c.next1Surf) { return .silent }
+        }
+        return .fire(accented)
+    }
+
+    /// A2 — indirect questions behind ask-verbs
+    /// (cuando dropped, .660). Audited .994.
+    private func p8A2(_ c: P8Ctx, accented: String) -> P8Verdict {
+        let fw = c.fw
+        if fw == "cuando" { return .silent }
+        guard p8AskPrev(c) else { return .silent }
+        if fw == "que" {
+            guard let n1 = c.next1 else {
+                return c.terminated ? .fire(accented) : .defer
+            }
+            switch p8Class1(n1) {
+            case "PART":
+                return .fire(accented)
+            case "NOUN":
+                if p8Capitalised(c.next1Surf) { return .silent }
+                if BigramData.p8Finite.contains(n1) { return .silent }
+                return BigramData.p8EsRank30k.contains(n1) ? .fire(accented) : .silent
+            case "VERB":
+                if BigramData.p8Copula.contains(n1) { return .silent }
+                guard let r = p8ObjRate(n1) else { return .silent }
+                if c.next2 == nil {
+                    return c.terminated ? (r >= 150 ? .fire(accented) : .silent) : .defer
+                }
+                return (r >= 300 && ["PREP", "ADV", "PRON"].contains(p8Class2(c.next2)))
+                    ? .fire(accented) : .silent
+            default:
+                return .silent
+            }
+        }
+        if fw == "como" {
+            if p8Capitalised(c.next1Surf) { return .silent }
+            guard c.next1 != nil else {
+                return c.terminated ? .fire(accented) : .defer
+            }
+            return ["VERB", "GER", "PRON", "END", "CONTENT"].contains(p8Class1(c.next1))
+                ? .fire(accented) : .silent
+        }
+        return .fire(accented)
+    }
+
+    /// A2b — por+que (purpose por-que+subjunctive
+    /// blocked by the scan). Audited 1.000.
+    private func p8A2b(_ c: P8Ctx, accented: String) -> P8Verdict {
+        guard c.fw == "que" && c.prev1 == "por" else { return .silent }
+        switch p8SubjScan(c) {
+        case .some(true): return .silent
+        case .none: return .defer
+        case .some(false): break
+        }
+        if (c.prev2.map { BigramData.p8AskPrev.contains($0) } ?? false)
+            || c.prev2 == "se" || c.term == "?" || p8ClauseInitial(c) {
+            return .fire(accented)
+        }
+        return .silent
+    }
+
+    /// A3 — exclamative tildes at the ! keystroke
+    /// (the "que frio!" fix). Audited .982.
+    private func p8A3(_ c: P8Ctx, accented: String) -> P8Verdict {
+        guard p8ClauseInitial(c) else { return .silent }
+        if !p8SentInitial(c) && p8PreHasVerb(c, introOk: true) {
+            return .silent
+        }
+        let fw = c.fw
+        let nclass = p8Class1(c.next1)
+        if fw == "que" {
+            if c.prev1 == "para" { return .silent }
+            if ["NOUN", "CONTENT", "PART", "END"].contains(nclass) {
+                if nclass == "NOUN" {
+                    if p8Capitalised(c.next1Surf) { return .silent }
+                    if let n1 = c.next1, BigramData.p8Finite.contains(n1),
+                       ["VERB", "GER"].contains(p8Class2(c.next2)) {
+                        return .silent
+                    }
+                }
+                return .fire(accented)
+            }
+            if let n1 = c.next1, ["tal", "bien", "mal"].contains(n1) {
+                return .fire(accented)
+            }
+            return .silent
+        }
+        if fw == "como" {
+            if p8Capitalised(c.next1Surf) { return .silent }
+            return ["VERB", "GER", "PRON", "END", "CONTENT"].contains(nclass)
+                ? .fire(accented) : .silent
+        }
+        if ["cuanto", "cuanta", "cuantos", "cuantas"].contains(fw) {
+            if let n1 = c.next1, n1 == "mas" || n1 == "menos" {
+                return .silent
+            }
+            if c.prev1 == "en" { return .silent }
+            return ["NOUN", "PRON", "VERB", "GER", "CONTENT", "END"].contains(nclass)
+                ? .fire(accented) : .silent
+        }
+        if fw == "quien" {
+            if let n1 = c.next1, n1 == "sea" || n1 == "mas" {
+                return .silent
+            }
+            return ["VERB", "GER", "DET", "PRON", "END", "ADV"].contains(nclass)
+                ? .fire(accented) : .silent
+        }
+        return .silent
+    }
+
+    /// The forward road: pattern 8 judging the
+    /// just-completed word inside the pattern
+    /// stage. Terminator punctuation is the
+    /// lookahead (ya esta! fires here); anything
+    /// needing the next word defers to the retro.
+    private func pattern8Forward(prev: [String], typed w: String,
+                                 punct: Character?) -> String? {
+        p8StashedFrameKey = nil
+        let fw = fold(w)
+        guard BigramData.p8Estar[fw] != nil || BigramData.p8Interrog[fw] != nil
+        else { return nil }
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.hasSuffix(w) else { return nil }
+        let (tokens, clauseStarts, openQs) = p8Sentence(ctx)
+        guard let last = tokens.last, last.surf == w else { return nil }
+        let term: Character? = (punct == "?" || punct == "!" || punct == ".") ? punct : nil
+        let verdict = p8Decide(tokens.count - 1, tokens: tokens,
+                               clauseStart: clauseStarts, openQ: openQs,
+                               term: term, terminated: term != nil)
+        guard case .fire(let acc) = verdict else { return nil }
+        let nclass = p8Class1(nil)
+        p8StashedFrameKey = p8FrameKey(fw: fw, prev1: prev.last,
+                                       nclass: term != nil ? nclass : "NEXT")
+        return patternCapitalise(acc, like: w)
+    }
+
+    /// The N+1 retro: at each completion, the
+    /// sentence's first undecided pattern-8
+    /// candidate is re-judged with the lookahead
+    /// now typed; a fire rewrites it in place
+    /// (pattern 7's rewrite, generalised to a
+    /// candidate more than one word back). Runs
+    /// on space and punctuation completions alike
+    /// — the deciding word may end the sentence.
+    private func pattern8Retro(typed w: String, punct: Character?)
+        -> (original: String, corrected: String, frameKey: String,
+            diaryTyped: String, diaryFinal: String, prevIsCandidate: Bool)? {
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.hasSuffix(w) else { return nil }
+        let (tokens, clauseStarts, openQs) = p8Sentence(ctx)
+        guard tokens.count >= 2, tokens.last?.surf == w else { return nil }
+        let term: Character? = (punct == "?" || punct == "!" || punct == ".") ? punct : nil
+        for i in 0..<(tokens.count - 1) {
+            let verdict = p8Decide(i, tokens: tokens, clauseStart: clauseStarts,
+                                   openQ: openQs, term: term, terminated: term != nil)
+            switch verdict {
+            case .defer:
+                return nil
+            case .silent:
+                continue
+            case .fire(let acc):
+                let tok = tokens[i]
+                let surface = patternCapitalise(acc, like: tok.surf)
+                let chars = Array(ctx)
+                let suffix = String(chars[tok.end...])
+                for _ in 0..<(chars.count - tok.start) {
+                    textDocumentProxy.deleteBackward()
+                }
+                textDocumentProxy.insertText(surface + suffix)
+                localWord = w
+                let nclass = p8Class1(tokens[i + 1].fold)
+                return (original: tok.surf + suffix,
+                        corrected: surface + suffix,
+                        frameKey: p8FrameKey(fw: tok.fold,
+                                             prev1: i > 0 ? tokens[i - 1].fold : nil,
+                                             nclass: nclass),
+                        diaryTyped: tok.surf, diaryFinal: surface,
+                        prevIsCandidate: i == tokens.count - 2)
+            }
+        }
+        return nil
+    }
+
+    /// The retro-?/! tilde at the closing
+    /// keystroke: the whole clause is evidence,
+    /// so the judge runs terminated. The cursor
+    /// trip mirrors performMarkUndo's (land after
+    /// the word, swap it, restore by the exact
+    /// count, verify) — the v0.75i invariant
+    /// holds: the cursor ends after the closing
+    /// mark. Returns true when a tilde fired.
+    private func pattern8MarkTilde(closing: Character) -> Bool {
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.last == closing else { return false }
+        let (tokens, clauseStarts, openQs) = p8Sentence(ctx)
+        for i in tokens.indices {
+            let verdict = p8Decide(i, tokens: tokens, clauseStart: clauseStarts,
+                                   openQ: openQs, term: closing, terminated: true)
+            switch verdict {
+            case .defer:
+                return false
+            case .silent:
+                continue
+            case .fire(let acc):
+                let tok = tokens[i]
+                let surface = patternCapitalise(acc, like: tok.surf)
+                let endIdx = ctx.index(ctx.startIndex, offsetBy: tok.end)
+                let back = ctx[endIdx...].utf16.count
+                suppressResync = true
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: -back)
+                for _ in 0..<tok.surf.count { textDocumentProxy.deleteBackward() }
+                textDocumentProxy.insertText(surface)
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: back)
+                diaryRetroLine(typed: tok.surf, final: surface)
+                let nclass = p8Class1(i + 1 < tokens.count ? tokens[i + 1].fold : nil)
+                pendingMarkUndo = (mark: "", placementClass: "", firstWordFold: "",
+                                   tilde: (original: tok.surf, corrected: surface,
+                                           frameKey: p8FrameKey(fw: tok.fold,
+                                                                prev1: i > 0 ? tokens[i - 1].fold : nil,
+                                                                nclass: nclass),
+                                           tokenIndex: i),
+                                   closing: closing)
+                verifyCursorAfterMarkTrip(closing: closing)
+                return true
+            }
+        }
+        return false
+    }
+
     // MARK: - v0.72i: opening marks (LABLOG #45)
 
     /// The early-¿ decision (entry #45, mechanism
@@ -4416,6 +5287,16 @@ class KeyboardViewController: UIInputViewController {
         let sentenceChars = Array(body[start...])
         let sentence = String(sentenceChars)
         guard sentence.contains(where: { $0.isLetter }) else { return }
+        // v0.76i (LABLOG entry #49): pattern 8's
+        // retro-?/! tilde runs first, under its own
+        // gates — it must fire even when a ¿ already
+        // stands (the forward road deferred cuando
+        // to this keystroke). The swap is length-
+        // preserving and fold-neutral, so the mark
+        // logic below reads the same sentence,
+        // placement and counts; the tilde's undo
+        // payload rides into pendingMarkUndo.
+        _ = pattern8MarkTilde(closing: closing)
         guard !sentence.contains("¿"), !sentence.contains("¡") else { return }
         // The R6 rank-vote gate (entry #45): fire
         // iff es-en >= 2, or es > en with a
@@ -4451,7 +5332,8 @@ class KeyboardViewController: UIInputViewController {
         // sentence start (Brian, 2026-12-08). Restore
         // by the exact count, then verify.
         textDocumentProxy.adjustTextPosition(byCharacterOffset: back)
-        pendingMarkUndo = (mark: mark, placementClass: cls, firstWordFold: firstFold)
+        pendingMarkUndo = (mark: mark, placementClass: cls, firstWordFold: firstFold,
+                           tilde: pendingMarkUndo?.tilde, closing: closing)
         diaryMarkLine(mark: mark, placementClass: cls, undo: false)
         verifyCursorAfterMarkTrip(closing: closing)
     }
@@ -4549,8 +5431,7 @@ class KeyboardViewController: UIInputViewController {
         guard let ctx = textDocumentProxy.documentContextBeforeInput else { return false }
         var t = ctx
         while t.hasSuffix(" ") { t = String(t.dropLast()) }
-        let closing: Character = mu.mark == "¿" ? "?" : "!"
-        return t.last == closing
+        return t.last == mu.closing
     }
 
     /// One tap on the quoted mark: the mark comes
@@ -4560,28 +5441,58 @@ class KeyboardViewController: UIInputViewController {
     private func performMarkUndo() {
         guard let mu = pendingMarkUndo else { return }
         pendingMarkUndo = nil
-        diaryMarkLine(mark: mu.mark, placementClass: mu.placementClass, undo: true)
-        markBlacklist.insert(mu.mark + "\u{1}" + mu.placementClass + "\u{1}" + mu.firstWordFold)
-        UserDefaults.standard.set(Array(markBlacklist), forKey: "bk_mark_blacklist_v1")
-        guard let ctx = textDocumentProxy.documentContextBeforeInput,
-              let mIdx = ctx.lastIndex(of: Character(mu.mark)) else {
-            updateSuggestions()
-            return
+        if mu.mark != "" {
+            diaryMarkLine(mark: mu.mark, placementClass: mu.placementClass, undo: true)
+            markBlacklist.insert(mu.mark + "\u{1}" + mu.placementClass + "\u{1}" + mu.firstWordFold)
+            UserDefaults.standard.set(Array(markBlacklist), forKey: "bk_mark_blacklist_v1")
         }
-        let back = ctx[mIdx...].utf16.count
-        // v0.75i (LABLOG entry #48): land AFTER the
-        // mark so deleteBackward removes the mark
-        // itself (the shipped -back landed before
-        // it, deleting the preceding character),
-        // then restore by the exact remaining count
-        // and verify, like the insert trip.
         suppressResync = true
-        textDocumentProxy.adjustTextPosition(byCharacterOffset: -(back - 1))
-        textDocumentProxy.deleteBackward()
-        if back > 1 {
-            textDocumentProxy.adjustTextPosition(byCharacterOffset: back - 1)
+        // v0.76i (LABLOG entry #49): a pattern-8
+        // tilde that rode this keystroke comes back
+        // out with the mark — its frame blacklists
+        // in the pattern store, and the word swap
+        // runs its own exact-count trip before the
+        // mark removal recounts.
+        if let t = mu.tilde {
+            patternBlacklist.insert(t.frameKey)
+            wordStore.set(Array(patternBlacklist), forKey: patternBlacklistKey)
+            UserDefaults.standard.set(Array(patternBlacklist), forKey: patternBlacklistKey)
+            diaryAct("U \(diaryForm(t.original))>\(diaryForm(t.corrected))", undo: true)
+            if let ctx = textDocumentProxy.documentContextBeforeInput {
+                let (tokens, _, _) = p8Sentence(ctx)
+                if t.tokenIndex < tokens.count {
+                    let tok = tokens[t.tokenIndex]
+                    if tok.surf == t.corrected {
+                        let endIdx = ctx.index(ctx.startIndex, offsetBy: tok.end)
+                        let back = ctx[endIdx...].utf16.count
+                        textDocumentProxy.adjustTextPosition(byCharacterOffset: -back)
+                        for _ in 0..<tok.surf.count { textDocumentProxy.deleteBackward() }
+                        textDocumentProxy.insertText(t.original)
+                        textDocumentProxy.adjustTextPosition(byCharacterOffset: back)
+                    }
+                }
+            }
         }
-        verifyCursorAfterMarkTrip(closing: mu.mark == "¿" ? "?" : "!")
+        if mu.mark != "" {
+            guard let ctx = textDocumentProxy.documentContextBeforeInput,
+                  let mIdx = ctx.lastIndex(of: Character(mu.mark)) else {
+                verifyCursorAfterMarkTrip(closing: mu.closing)
+                return
+            }
+            let back = ctx[mIdx...].utf16.count
+            // v0.75i (LABLOG entry #48): land AFTER the
+            // mark so deleteBackward removes the mark
+            // itself (the shipped -back landed before
+            // it, deleting the preceding character),
+            // then restore by the exact remaining count
+            // and verify, like the insert trip.
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: -(back - 1))
+            textDocumentProxy.deleteBackward()
+            if back > 1 {
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: back - 1)
+            }
+        }
+        verifyCursorAfterMarkTrip(closing: mu.closing)
     }
 
     private func replaceCurrentWord(with fixed: String) {
@@ -5754,7 +6665,10 @@ class KeyboardViewController: UIInputViewController {
             // — the quoted opening mark, one tap to
             // take it back out.
             if markUndoVisible(), let mu = pendingMarkUndo {
-                currentSuggestions = Array(([mu.mark] + currentSuggestions).prefix(8))
+                // v0.76i: a tilde-only offer seats the
+                // original word, like the word undo.
+                let seat = mu.mark != "" ? mu.mark : (mu.tilde?.original ?? mu.mark)
+                currentSuggestions = Array(([seat] + currentSuggestions).prefix(8))
             }
             // v0.38i (Brian): his own word ALWAYS has the first
             // seat. "rumir" got eight near-words and no quoted
