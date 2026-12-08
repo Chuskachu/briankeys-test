@@ -186,8 +186,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.73i"
-    private let versionMarker = "MyKeys v0.73i Idiomas"
+    private let appVersionShort = "v0.74i"
+    private let versionMarker = "MyKeys v0.74i Respeto"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -444,6 +444,27 @@ class KeyboardViewController: UIInputViewController {
     }
     private lazy var foldedESSet: Set<String> = Set(foldedES)
     private lazy var foldedENSet: Set<String> = Set(foldedEN)
+    /// v0.74i (Corrector Lab entry #47, M2-6000):
+    /// the strict prefixes (length >= 3) of every
+    /// list fold ranked < 6000 in either list —
+    /// the index the ED prefix stand-down reads.
+    /// The lab's index keeps the best rank per
+    /// prefix, but its guard only asks whether a
+    /// completion exists, so existence is all this
+    /// set carries. Both lists always (the lab
+    /// builds from both fold lists regardless of
+    /// the language mode).
+    private lazy var prefixCompletions6k: Set<String> = {
+        var s = Set<String>()
+        for list in [foldedES, foldedEN] {
+            for cf in list.prefix(6000) where cf.count > 3 {
+                for i in 3..<cf.count {
+                    s.insert(String(cf.prefix(i)))
+                }
+            }
+        }
+        return s
+    }()
     private lazy var foldedES: [String] = WordLists.es.map { fold($0) }
     private lazy var foldedEN: [String] = WordLists.en.map { fold($0) }
     private lazy var foldedSeeds: [String] = seedWords.map { fold($0) }
@@ -2353,6 +2374,74 @@ class KeyboardViewController: UIInputViewController {
                     return (nil, .margin, nil, bestFold)
                 }
             }
+        }
+        // v0.74i (Corrector Lab entry #47): the four
+        // ED stand-downs, applied to the JUDGED fire
+        // only — the margin verdict, the S2 surcharge
+        // and the V1 veto above have all passed, so
+        // what stands here is a fire the field fully
+        // judged; a stand-down silences it and can
+        // never create one, so the valid-form sweeps
+        // stay zero by construction. The guards read
+        // the conditioned winner (best, post F-J).
+        // The twin-path fire above keeps its own
+        // arbitration (paradigm block + fit) — the
+        // lab priced these guards on the margin
+        // judge, and the twin domain's shapes do not
+        // overlap them. Diary price: 8 Brian-judged
+        // wrongs silenced, 0 rights lost.
+        // (M1d) The typed fold is a generated verb
+        // form the lists miss (sumaba, abordaba):
+        // a plausible word, not a typo — silence.
+        if BigramData.morphVerbFolds.contains(fw) {
+            return (nil, .margin, nil, bestFold)
+        }
+        // (M2-6000) The typed fold is a strict prefix
+        // of a rank<6000 list fold or of a My Words
+        // word, and the winner does not start with
+        // it (ulti, whose completion ultimo outranks
+        // the field's multi): he is mid-word, not
+        // mistyping — silence. Dropped-final-letter
+        // typos survive: their winner IS the
+        // completion, so it starts with the typed
+        // fold.
+        if !bestFold.hasPrefix(fw),
+           prefixCompletions6k.contains(fw)
+            || personal.contains(where: {
+                let pf = fold($0)
+                return pf.count > fw.count && pf.hasPrefix(fw)
+            }) {
+            return (nil, .margin, nil, bestFold)
+        }
+        // (M4c) The typed fold ends in a >=3
+        // same-letter run (shiii, Wokiiii): expressive
+        // lengthening lives at word end — silence.
+        // Medial triples (joggging) still fire.
+        if let last = fw.last {
+            var run = 0
+            for ch in fw.reversed() {
+                if ch != last { break }
+                run += 1
+            }
+            if run >= 3 {
+                return (nil, .margin, nil, bestFold)
+            }
+        }
+        // (C-dsub-3.0) Capitalised typed surface, a
+        // dictionary substitution winner costing
+        // >= 3.0 (Quinua->Quinta, 4.0): a proper noun
+        // the lists miss, not a typo — silence.
+        // Neighbour substitutions cost 2.0 and stand
+        // (Elememtary, Graciad); other kinds stand
+        // (Costoco's EN-frame winner Costco is
+        // insertion-kind, so the guard stands aside
+        // and F-J fires it right); a seed/personal
+        // winner (rank nil) stands.
+        if w.first?.isUppercase == true,
+           w.dropFirst().first?.isLowercase == true,
+           best.kind == .substitution, best.rank != nil,
+           let cost = editCostOne(fw, bestFold), cost >= 3.0 {
+            return (nil, .margin, nil, bestFold)
         }
         var fixed = best.word
         // Keep his capitalisation.
