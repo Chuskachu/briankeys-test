@@ -3368,7 +3368,7 @@ class KeyboardViewController: UIInputViewController {
         guard w.lowercased() == fw else { return nil }
         guard !foldedESSet.contains(fw), !foldedENSet.contains(fw) else { return nil }
         if personal.contains(where: { fold($0) == fw }) { return nil }
-        if BigramData.foldedSeeds.contains(fw) { return nil }
+        if foldedSeeds.contains(fw) { return nil }
         if BigramData.paradigmValid.contains(w.lowercased()) { return nil }
         if noCorrect.contains(fw) { return nil }
         if kind == "cion" || kind == "sion" {
@@ -4185,7 +4185,7 @@ class KeyboardViewController: UIInputViewController {
         let nf = fold(prefix)
         guard BigramData.pattern7A[nf] != nil || BigramData.pattern7B[nf] != nil else { return nil }
         if personal.contains(where: { fold($0) == nf }) { return nil }
-        if BigramData.foldedSeeds.contains(nf) { return nil }
+        if foldedSeeds.contains(nf) { return nil }
         if prefix.count >= 2, prefix == prefix.uppercased() { return nil }
         let prev = contextFoldedTokens(before: localWord)
         let frame = (prev.last ?? "") + "\u{1}" + nf
@@ -4208,7 +4208,7 @@ class KeyboardViewController: UIInputViewController {
         guard let bSurface = BigramData.pattern7B[nf] else { return nil }
         guard pattern7CapitalisedOK(prevSurf) else { return nil }
         if personal.contains(where: { fold($0) == nf }) { return nil }
-        if BigramData.foldedSeeds.contains(nf) { return nil }
+        if foldedSeeds.contains(nf) { return nil }
         if prevSurf.count >= 2, prevSurf == prevSurf.uppercased() { return nil }
         // Tokens before the previous word: the
         // context ends with w; peel w, the space,
@@ -4384,7 +4384,7 @@ class KeyboardViewController: UIInputViewController {
     /// so typing on immediately stays coherent.
     private func retroInsertOpeningMark(closing: Character) {
         guard prudentEnabled, lang != "en" else { return }
-        if let t = fieldReturnKeyType, t == .search || t == .google || t == .yahoo { return }
+        if fieldReturnKeyType == .search || fieldReturnKeyType == .google || fieldReturnKeyType == .yahoo { return }
         guard let ctx = textDocumentProxy.documentContextBeforeInput,
               ctx.last == closing else { return }
         let mark = closing == "?" ? "¿" : "¡"
@@ -7032,7 +7032,6 @@ class KeyboardViewController: UIInputViewController {
     /// belonging to the PREVIOUS word, written
     /// before the current completion's own line.
     private func diaryRetroLine(typed: String, final: String) {
-        guard diaryEnabled else { return }
         diaryRollIfNeeded(now: Date())
         diaryLines.append(diaryLine(typed: typed, final: final, kind: .fix(.pt)))
         diaryBump("f")
@@ -7044,7 +7043,6 @@ class KeyboardViewController: UIInputViewController {
     /// mark + placement class and never sentence
     /// text (the diary's words-only discipline).
     private func diaryMarkLine(mark: String, placementClass: String, undo: Bool) {
-        guard diaryEnabled else { return }
         diaryRollIfNeeded(now: Date())
         diaryLines.append("\(undo ? "U" : "Q") \(mark):\(placementClass)")
         diaryBump(undo ? "u" : "f")
