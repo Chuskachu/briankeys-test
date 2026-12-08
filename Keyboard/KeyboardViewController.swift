@@ -186,8 +186,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.71i"
-    private let versionMarker = "MyKeys v0.71i Tiempos"
+    private let appVersionShort = "v0.72i"
+    private let versionMarker = "MyKeys v0.72i Apos"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -377,6 +377,16 @@ class KeyboardViewController: UIInputViewController {
     // anything again — so a pair undo blacklists the folded
     // forms of the original words themselves, listed here.
     private var pendingUndoForms: [String]? = nil
+    /// v0.72i (LABLOG entry #45): the opening-mark
+    /// undo offer — set by a retro-insert, cleared
+    /// by any letter or punctuation keystroke.
+    /// suppressResync guards the cursor round trip
+    /// so textDidChange/selectionDidChange ignore
+    /// the synthetic move.
+    private var pendingMarkUndo: (mark: String, placementClass: String, firstWordFold: String)?
+    private var suppressResync = false
+    private var markBlacklist: Set<String> =
+        Set(UserDefaults.standard.stringArray(forKey: "bk_mark_blacklist_v1") ?? [])
     // v0.47i (pair memory): when the pending undo belongs
     // to a pair-memory fire, this holds the pair's
     // composite key (fold(typed) + \u{1} + fold(target)).
@@ -642,6 +652,11 @@ class KeyboardViewController: UIInputViewController {
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        // v0.72i (LABLOG entry #45): a retro-insert's
+        // cursor round trip is synthetic — the mark
+        // stage re-derives localWord and shift from
+        // the document itself when it lands.
+        if suppressResync { return }
         applyAppAppearance()   // v0.17: the field (and its look) can change under us
         refreshReturnKey()   // v0.69i: the return key wears the field's face
         // If the proxy's word disagrees with our mirror, the change came
@@ -673,6 +688,10 @@ class KeyboardViewController: UIInputViewController {
     /// under the cursor exactly like an outside text change.
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
+        // v0.72i (LABLOG entry #45): the synthetic
+        // round trip must not arm the tap-word
+        // trigger either.
+        if suppressResync { return }
         // v0.51i: a cursor move sets the tap-word trigger's
         // T1 flag; every in-process key handler clears it.
         tapCursorMoved = true
@@ -1704,11 +1723,17 @@ class KeyboardViewController: UIInputViewController {
     /// v0.45i: on a SPACE completion the pair judge (pairFix) speaks
     /// first — it sees the previous word, which autoFix never does.
     /// If no pair rule fires, autoFix runs exactly as before.
-    private func completeWord(viaSpace: Bool = false) {
+    private func completeWord(viaSpace: Bool = false, punct: Character? = nil) {
         let w = localWord
         guard w.count >= 2 else { return }
         var final = w
         var pairOutcome: PairFix? = nil
+        // v0.72i (LABLOG entry #43): a pattern-7 retro
+        // fire's diary line, held until the completion's
+        // own line is written (the retro fix belongs to
+        // the PREVIOUS word; its F line precedes this
+        // word's line, as the fix happened first).
+        var retroDiary: (typed: String, final: String)? = nil
         // v0.58i (diagnostics): the diary's view of this
         // completion — three locals set exactly where
         // pendingUndo is set, read once at the end. The
@@ -1728,13 +1753,38 @@ class KeyboardViewController: UIInputViewController {
                 pendingPairKey = nil
                 pendingPatternFrame = nil
             } else {
+                // v0.72i (LABLOG entry #43): pattern 7's
+                // retro branch — at THIS word's space
+                // completion, the previous word may be a
+                // group-(b) contraction form whose
+                // deciding verb is the word just typed
+                // ("tomorrow ill go": "go" decides "ill").
+                // It runs after pairFix declines and
+                // before autoFix judges this word, mirrors
+                // applyPairJoin's rewrite, and sets
+                // pendingUndo over both words. This word
+                // is then judged exactly as before (a
+                // fire on it replaces the retro undo
+                // offer — one undo chip, the newest fix).
+                if viaSpace, let retro = pattern7Retro(typed: w) {
+                    retroDiary = (typed: retro.original, final: retro.surface)
+                    pendingUndo = (original: retro.original + " " + w,
+                                   corrected: retro.surface + " " + w)
+                    pendingUndoForms = nil
+                    pendingPairKey = nil
+                    pendingPatternFrame = retro.frameKey
+                    // The bigram chain now stands on the
+                    // retro surface, so noteCompleted
+                    // below feeds (surface -> this word).
+                    lastCompletedWord = retro.surface
+                }
                 // v0.47i: the judge now reports WHY it
                 // refused (autoFixDetailed) — pair memory
                 // becomes the third branch, consulted only
                 // when both shipped judges returned nothing
                 // AND the refusal was at the candidate
                 // stage (never when a guard refused).
-                let judged = autoFixDetailed(for: w)
+                let judged = autoFixDetailed(for: w, punct: punct)
                 if let fixed = judged.fix {
                     // v0.71i (LABLOG entry #41): a pattern
                     // fire records its frame BEFORE the
@@ -1755,18 +1805,66 @@ class KeyboardViewController: UIInputViewController {
                     pendingPatternFrame = patternFrame
                     // (v0.2: the corrector's old double-tick haptic is gone —
                     // haptics are space-only now. The corrector is parked anyway.)
-                } else if judged.refusal == .noCandidate || judged.refusal == .margin,
-                          let memFixed = pairMemoryFire(for: w) {
-                    replaceCurrentWord(with: memFixed)
-                    final = memFixed
-                    diaryKind = .memory
-                    diaryFinal = memFixed
-                    pendingUndo = (original: w, corrected: memFixed)
-                    pendingUndoForms = nil
-                    pendingPairKey = pairKey(typedFold: fold(w), chosenFold: fold(memFixed))
-                    pendingPatternFrame = nil
+                } else if judged.refusal == .noCandidate || judged.refusal == .margin {
+                    if let memFixed = pairMemoryFire(for: w) {
+                        replaceCurrentWord(with: memFixed)
+                        final = memFixed
+                        diaryKind = .memory
+                        diaryFinal = memFixed
+                        pendingUndo = (original: w, corrected: memFixed)
+                        pendingUndoForms = nil
+                        pendingPairKey = pairKey(typedFold: fold(w), chosenFold: fold(memFixed))
+                        pendingPatternFrame = nil
+                    } else if let sufFixed = suffixTildeFix(for: w) {
+                        // v0.72i (LABLOG entry #44): the
+                        // -ción suffix stage, consulted
+                        // only after pair memory (Brian's
+                        // own teaching keeps precedence)
+                        // on the same candidate-stage
+                        // refusal. Channel .tf; the undo
+                        // blacklists the fold via the
+                        // standard path.
+                        replaceCurrentWord(with: sufFixed)
+                        final = sufFixed
+                        diaryKind = .fix(.tf)
+                        diaryFinal = sufFixed
+                        pendingUndo = (original: w, corrected: sufFixed)
+                        pendingUndoForms = nil
+                        pendingPairKey = nil
+                        pendingPatternFrame = nil
+                    }
                 }
             }
+        }
+        // v0.72i (LABLOG entry #45): the early-¿ mark
+        // stage — when a sentence opens with a priced
+        // interrogative frame, the opening mark (with
+        // the interrogative's tilde and the sentence
+        // capital) lands at word 2, before the closing
+        // key is reached. It fires only on a
+        // fold-preserving outcome (TF/TP/PT or no fix):
+        // a rescued second word is not evidence yet,
+        // and mechanism (a) backstops at the closing
+        // key. Pair outcomes never reach it.
+        var markFed = false
+        if prudentEnabled, pairOutcome == nil,
+           let mk = markEarlyFrame(final: final, diaryKind: diaryKind) {
+            for _ in 0..<(final.count + 1 + mk.w1Typed.count) {
+                textDocumentProxy.deleteBackward()
+            }
+            textDocumentProxy.insertText(mk.finalText)
+            localWord = mk.finalText
+            pendingUndo = (original: mk.original, corrected: mk.finalText)
+            pendingUndoForms = nil
+            pendingPairKey = nil
+            pendingPatternFrame = "mark¿\u{1}" + mk.kind
+            diaryKind = .fix(.pt)
+            diaryTyped = mk.original
+            diaryFinal = mk.finalText
+            final = mk.finalText
+            noteCompleted(mk.w1Final)
+            noteCompleted(mk.w2Final)
+            markFed = true
         }
         learn(final)
         if let pair = pairOutcome {
@@ -1780,12 +1878,19 @@ class KeyboardViewController: UIInputViewController {
                 // never happened, so only the chain moves on.
                 lastCompletedWord = final
             }
-        } else {
+        } else if !markFed {
             noteCompleted(final)   // v0.6: feed the bigram counts
         }
         // v0.58i (diagnostics): the diary records the
         // outcome LAST, after learn/noteCompleted — it
         // observes what the corrector did, never feeds it.
+        // v0.72i: a retro fire's F line precedes this
+        // completion's line (the previous word's fix
+        // happened first) and bumps the fix counter
+        // like any F line.
+        if let retroDiary {
+            diaryRetroLine(typed: retroDiary.typed, final: retroDiary.final)
+        }
         diaryComplete(typed: diaryTyped, final: diaryFinal, kind: diaryKind)
     }
 
@@ -1840,7 +1945,7 @@ class KeyboardViewController: UIInputViewController {
     /// element, channel, labels WHICH stage fixed the word
     /// (nil on refusals) for the correction diary — the
     /// label rides out, nothing else moves.
-    private func autoFixDetailed(for w: String) -> (fix: String?, refusal: FixRefusal, channel: FixChannel?) {
+    private func autoFixDetailed(for w: String, punct: Character? = nil) -> (fix: String?, refusal: FixRefusal, channel: FixChannel?) {
         let fw = fold(w)
         // v0.43i fix (Corrector Lab, 2026-12-04): the tilde PATCH
         // runs BEFORE the length guard below — four patch words
@@ -1865,7 +1970,7 @@ class KeyboardViewController: UIInputViewController {
         // answers to its own frame-level blacklist
         // (patternBlacklist): reverting a pattern fire
         // blacklists that frame, not the word family.
-        if let p = patternContextFix(for: w, folded: fw) { return (p, .fixed, .pt) }
+        if let p = patternContextFix(for: w, folded: fw, punct: punct) { return (p, .fixed, .pt) }
         guard w.count >= 4 else {
             // v0.52i (Corrector Lab Phase 4, LABLOG entry
             // #20): below the length guard, the context-
@@ -1897,6 +2002,27 @@ class KeyboardViewController: UIInputViewController {
         if personal.contains(where: { fold($0) == fw }) { return (nil, .guardRefusal, nil) }
         for (surface, count) in learned where count >= 2 && fold(surface) == fw { return (nil, .guardRefusal, nil) }
         if noCorrect.contains(fw) { return (nil, .guardRefusal, nil) }
+        // v0.72i (LABLOG entry #44): the edit-based
+        // verdict lives in edVerdict below, shared
+        // with the -ción suffix stage's core-share
+        // gate — one scoring, one margin rule, two
+        // readers. Behaviour here is unchanged.
+        let v = edVerdict(for: w, folded: fw)
+        return (v.fix, v.refusal, v.channel)
+    }
+
+    /// The edit-based verdict (autoFixDetailed's old
+    /// tail, extracted v0.72i): candidate gathering,
+    /// the margin rules and the twin-path arbitration,
+    /// returning also the winning fold so the suffix
+    /// stage's ED core-share gate can read WHICH word
+    /// ED fired (a winner sharing the typed core
+    /// corroborates the nominalisation; a mismatched
+    /// winner refutes it). Callers must have passed
+    /// the guards above — this helper judges only
+    /// candidate-stage words.
+    private func edVerdict(for w: String, folded fw: String)
+        -> (fix: String?, refusal: FixRefusal, channel: FixChannel?, winnerFold: String?) {
         // v0.57i: entries carry the lab's rank tag in
         // boolean form — dict = the entry came from the
         // frequency lists (it HAS a rank); seeds, My Words
@@ -1989,7 +2115,7 @@ class KeyboardViewController: UIInputViewController {
                 consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), dict: true)
             }
         }
-        guard let best = scored.max(by: { $0.score < $1.score }) else { return (nil, .noCandidate, nil) }
+        guard let best = scored.max(by: { $0.score < $1.score }) else { return (nil, .noCandidate, nil, nil) }
         let bestFold = fold(best.word)
         let runnerUpEntry = scored.filter { fold($0.word) != bestFold }.max(by: { $0.score < $1.score })
         let runnerUp = runnerUpEntry?.score ?? -1000
@@ -2083,7 +2209,7 @@ class KeyboardViewController: UIInputViewController {
                     // margin verdict below stands for the
                     // winner, exactly as if the twin were
                     // not there to claim the word.
-                    if bestTwin { return (nil, .margin, nil) }
+                    if bestTwin { return (nil, .margin, nil, bestFold) }
                 } else if twinFitConfirmed(typed: w, twinFold: twinFold,
                                            plainFold: fold(plain.word)) {
                     // (b) confirmed: the twin fires,
@@ -2093,25 +2219,25 @@ class KeyboardViewController: UIInputViewController {
                     if let first = w.first, first.isUppercase {
                         fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
                     }
-                    return (fixed, .fixed, .tw)
+                    return (fixed, .fixed, .tw, twinFold)
                 } else if bestTwin {
                     // The fit did not confirm: in its
                     // domain the twin fires only through
                     // the fit, so the reduced margins above
                     // must not smuggle it in.
-                    return (nil, .margin, nil)
+                    return (nil, .margin, nil, bestFold)
                 }
                 // Twin as runner-up and the fit silent: the
                 // shipped margin verdict below stands.
             }
         }
-        guard best.score - runnerUp >= needed else { return (nil, .margin, nil) }
+        guard best.score - runnerUp >= needed else { return (nil, .margin, nil, bestFold) }
         var fixed = best.word
         // Keep his capitalisation.
         if let first = w.first, first.isUppercase {
             fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
         }
-        return (fixed, .fixed, .ed)
+        return (fixed, .fixed, .ed, bestFold)
     }
 
     private func autoFix(for w: String) -> String? { autoFixDetailed(for: w).fix }
@@ -2984,6 +3110,110 @@ class KeyboardViewController: UIInputViewController {
     /// previousWord reads the pair judge's context; if
     /// the document does not end with his word, there is
     /// no context and the patterns stay silent.
+    // MARK: - v0.72i: -ción suffix stage (LABLOG #44)
+
+    /// Every listed fold, sorted — the family
+    /// witness searches stem prefixes by binary
+    /// search instead of scanning the lists.
+    private lazy var suffixSortedFolds: [String] =
+        Array(Set(foldedES + foldedEN)).sorted()
+
+    /// Listed ES folds carrying a -ción-class
+    /// suffix: the known-prefix compound witness
+    /// checks membership here.
+    private lazy var suffixListedFolds: Set<String> =
+        Set(foldedES.filter { suffixKind(of: $0) != nil })
+
+    private func suffixKind(of fw: String) -> String? {
+        if fw.hasSuffix("cion") { return "cion" }
+        if fw.hasSuffix("sion") { return "sion" }
+        if fw.hasSuffix("xion") { return "xion" }
+        return nil
+    }
+
+    /// The -ción suffix rule (Corrector Lab Phase
+    /// 9, LABLOG entry #44, V283): an unlisted
+    /// -cion/-sion/-xion fold earns its tilde
+    /// ("autocorreccion" -> "autocorrección")
+    /// when the word family witnesses it — a
+    /// listed stem-mate, a known-prefix compound
+    /// over a listed suffix word, or an -ación
+    /// over a listed -ar verb. Guards: G1 (a typed
+    /// diacritic is never stripped), the swap
+    /// block (a listed -sion twin refuses the
+    /// -cion guess and back), the ED gate (a
+    /// fired ED winner off the stem refuses), and
+    /// the frame gate (an English-dominant
+    /// previous word refuses — "the
+    /// autocorreccion" stays). Consulted only
+    /// after pair memory, on the candidate-stage
+    /// refusal; channel .tf.
+    private func suffixTildeFix(for w: String) -> String? {
+        let fw = fold(w)
+        guard fw.count >= 6, let kind = suffixKind(of: fw) else { return nil }
+        if fw.hasSuffix("ciones") || fw.hasSuffix("siones") || fw.hasSuffix("xiones") {
+            return nil
+        }
+        guard w.lowercased() == fw else { return nil }
+        guard !foldedESSet.contains(fw), !foldedENSet.contains(fw) else { return nil }
+        if personal.contains(where: { fold($0) == fw }) { return nil }
+        if BigramData.foldedSeeds.contains(fw) { return nil }
+        if BigramData.paradigmValid.contains(w.lowercased()) { return nil }
+        if noCorrect.contains(fw) { return nil }
+        if kind == "cion" || kind == "sion" {
+            let swapped = String(fw.dropLast(4)) + (kind == "cion" ? "sion" : "cion")
+            if foldedESSet.contains(swapped) || foldedENSet.contains(swapped) {
+                return nil
+            }
+        }
+        let stem = String(fw.dropLast(3))
+        var family = suffixFamilyWitness(stem: stem, excluding: fw)
+        if !family {
+            let prefixes = ["auto", "hiper", "re", "super", "inter", "micro",
+                            "multi", "contra", "anti", "des", "pre", "sub",
+                            "sobre", "co", "bi", "tri", "semi", "ultra",
+                            "extra", "intra"]
+            for p in prefixes where fw.hasPrefix(p) && fw.count > p.count {
+                if suffixListedFolds.contains(String(fw.dropFirst(p.count))) {
+                    family = true
+                    break
+                }
+            }
+        }
+        if !family, fw.hasSuffix("acion") {
+            family = foldedESSet.contains(String(fw.dropLast(5)) + "ar")
+        }
+        guard family else { return nil }
+        let v = edVerdict(for: w, folded: fw)
+        if v.fix != nil, let wf = v.winnerFold,
+           !wf.hasPrefix(String(fw.dropLast(4))) { return nil }
+        if let prev = contextFoldedTokens(before: w).last {
+            let rES = pairRankES[prev] ?? Int.max
+            let rEN = pairRankEN[prev] ?? Int.max
+            if rEN < rES { return nil }
+        }
+        let target = String(fw.dropLast(2)) + "ó" + String(fw.suffix(1))
+        return patternCapitalise(target, like: w)
+    }
+
+    /// A listed fold sharing the stem, other than
+    /// the candidate itself (the candidate is
+    /// unlisted by guard, but the search stays
+    /// honest if the guards ever move).
+    private func suffixFamilyWitness(stem: String, excluding fw: String) -> Bool {
+        var lo = 0, hi = suffixSortedFolds.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if suffixSortedFolds[mid] < stem { lo = mid + 1 } else { hi = mid }
+        }
+        var i = lo
+        while i < suffixSortedFolds.count, suffixSortedFolds[i].hasPrefix(stem) {
+            if suffixSortedFolds[i] != fw { return true }
+            i += 1
+        }
+        return false
+    }
+
     private func contextFoldedTokens(before w: String) -> [String] {
         let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
         guard ctx.hasSuffix(w) else { return [] }
@@ -3067,7 +3297,7 @@ class KeyboardViewController: UIInputViewController {
     /// (LABLOG entry #41), not the fold-level
     /// noCorrect. Returns the swapped
     /// surface or nil.
-    private func patternContextFix(for w: String, folded fw: String) -> String? {
+    private func patternContextFix(for w: String, folded fw: String, punct: Character? = nil) -> String? {
         if personal.contains(where: { fold($0) == fw }) { return nil }
         if foldedSeeds.contains(fw) { return nil }
         if w.count >= 2 && w == w.uppercased() { return nil }
@@ -3091,6 +3321,12 @@ class KeyboardViewController: UIInputViewController {
         if let r = patternDeterminerTwin(prev: prev, typed: w) { return r }
         if let r = patternDeterminerGender(prev: prev, typed: w) { return r }
         if let r = patternDeterminerPOS(prev: prev, typed: w) { return r }
+        // v0.72i (LABLOG entry #43): pattern 7, the EN
+        // contraction frames — last in the stage; its
+        // folds are disjoint from the ES patterns'
+        // tables, and its own ES-vote gate keeps it
+        // out of Spanish frames.
+        if let r = patternContractions(prev: prev, typed: w, punct: punct) { return r }
         return nil
     }
 
@@ -3535,6 +3771,564 @@ class KeyboardViewController: UIInputViewController {
             return plain
         }
         return nil
+    }
+
+    /// PATTERN 7 — English contraction frames
+    /// (Corrector Lab Phase 9, LABLOG entry #43;
+    /// experiments43j's rules of record). Brian
+    /// types English without apostrophes ("Im",
+    /// "ill", "cant"); the lab priced three layers
+    /// over 7.4M subtitle lines:
+    ///   A  51 folds whose plain reading is dead
+    ///      (im, dont, ...) — auto-fire at the
+    ///      word's own completion.
+    ///   L  12 living twins (ill, cant, ...) fired
+    ///      only when the LEFT context already
+    ///      decides (sentence start, subject,
+    ///      think-verbs).
+    ///   B  the same 12 judged RETROACTIVELY at
+    ///      the next word's space completion, when
+    ///      the deciding verb has arrived
+    ///      (pattern7Retro).
+    /// Per-row block sets keep the plain readings
+    /// ("I feel ill", "a well-known ..."), a
+    /// comma/semicolon/colon completion refuses
+    /// the twin layers (a comma closes the clause
+    /// the verb would have opened), and an
+    /// ES-vote gate keeps Spanish sentences out.
+    /// patternContextFix's gates (My Words, seeds,
+    /// all-caps, frame blacklist) already ran.
+    private func pattern7CapitalisedOK(_ w: String) -> Bool {
+        if w == w.lowercased() { return true }
+        guard let f = w.first else { return false }
+        return f.isUppercase && String(w.dropFirst()) == w.dropFirst().lowercased()
+    }
+
+    /// The ES-vote gate (entry #43): over the last
+    /// six context words, Spanish function words
+    /// must not outvote English ones — a Spanish
+    /// sentence is never contraction territory.
+    private func pattern7EsDominant(_ prev: [String]) -> Bool {
+        let p = Array(prev.suffix(6))
+        let es = p.filter { BigramData.pattern7EsFunc.contains($0) }.count
+        let en = p.filter { BigramData.pattern7EnFunc.contains($0) }.count
+        return es > en && es >= 2
+    }
+
+    /// Sentence-initial test for the pattern-7
+    /// frames, read from the marked token stream:
+    /// the last marked token is a sentence ender,
+    /// or no word token precedes at all.
+    private func pattern7SentenceInitial(marked: [String]) -> Bool {
+        if let last = marked.last, last == "." || last == "?" || last == "!" {
+            return true
+        }
+        return marked.allSatisfy { $0 == "." || $0 == "?" || $0 == "!" || $0 == "¿" }
+    }
+
+    /// The per-row block sets (entry #43): contexts
+    /// where the plain reading lives. `next` is
+    /// nil in layer L (the deciding word has not
+    /// arrived; next-word terms simply do not
+    /// apply yet) and the folded next word in the
+    /// retro branch.
+    private func pattern7Blocked(fold nf: String, prev: [String], next: String?) -> Bool {
+        let p1 = prev.last ?? ""
+        let p2 = prev.count >= 2 ? prev[prev.count - 2] : ""
+        let sickChain = prev.suffix(3).contains {
+            BigramData.pattern7CopulaSick.contains($0) || BigramData.pattern7DegreeSick.contains($0)
+        }
+        switch nf {
+        case "ill":
+            return BigramData.pattern7CopulaSick.contains(p1)
+                || BigramData.pattern7DegreeSick.contains(p1)
+                || BigramData.pattern7DetNoun.contains(p1)
+                || ["will", "can", "could"].contains(p1)
+                || sickChain
+        case "id":
+            return BigramData.pattern7DetNoun.contains(p1)
+                || next == "a" || next == "an"
+        case "cant":
+            return BigramData.pattern7DetNoun.contains(p1)
+        case "wont":
+            return ["is", "was", "are", "were", "be", "been", "being", "as"].contains(p1)
+                || BigramData.pattern7DetNoun.contains(p1)
+        case "lets":
+            if ["he", "she", "it", "who", "that", "god"].contains(p1) { return true }
+            if BigramData.pattern7Kinship.contains(p1) { return true }
+            return BigramData.pattern7Nounish.contains(p1) && !p1.hasSuffix("s")
+                && (prev.count < 2 || BigramData.pattern7DetNoun.contains(p2))
+        case "shell":
+            if BigramData.pattern7DetNoun.contains(p1) && p1 != "that" && p1 != "her" { return true }
+            if BigramData.pattern7Nounish.contains(p1) { return true }
+            if prev.count >= 2, BigramData.pattern7DetNoun.contains(p2),
+               BigramData.pattern7Adjish.contains(p1) { return true }
+            return ["sea", "egg", "turtle", "oyster", "clam", "nut", "bomb",
+                    "artillery", "mortar", "coconut", "snail", "crab",
+                    "hermit", "empty", "outer", "hard", "soft"].contains(p1)
+        case "hell":
+            if let n = next, ["fire", "hole", "bent"].contains(n) { return true }
+            if ["in", "to", "from", "of", "into", "through", "the", "this",
+                "that", "a", "bloody", "fucking", "goddamn", "damn", "pure",
+                "sheer", "living", "what", "go", "went", "raise", "raised",
+                "catch", "caught", "as", "imagine", "imagined", "say",
+                "said", "see", "saw", "know", "knew"].contains(p1) { return true }
+            return prev.suffix(3).contains { ["gave", "give", "gives", "giving", "given"].contains($0) }
+        case "wed":
+            return BigramData.pattern7Subj.contains(p1)
+                || ["to", "will", "would", "shall", "should", "can", "could",
+                    "must", "may", "might", "just", "newly", "recently",
+                    "are", "is", "was", "were", "be", "been", "am",
+                    "get", "got", "gets"].contains(p1)
+        case "shed":
+            return BigramData.pattern7DetNoun.contains(p1)
+                || BigramData.pattern7Subj.contains(p1)
+                || ["garden", "tool", "bike", "storage", "wood", "wooden",
+                    "old", "little", "small", "big"].contains(p1)
+        case "were":
+            return prev.suffix(4).contains { pattern7PluralSubject($0) }
+        case "well":
+            return ["as", "very", "so", "too", "quite", "rather", "pretty",
+                    "fairly", "really", "doing", "done", "get", "gets", "got",
+                    "feel", "feels", "felt", "look", "looks", "looked",
+                    "seem", "seems", "seemed", "is", "was", "are", "were",
+                    "be", "been", "am"].contains(p1)
+        default:
+            return false
+        }
+    }
+
+    private func pattern7PluralSubject(_ t: String) -> Bool {
+        if BigramData.pattern7Nounish.contains(t) { return true }
+        if BigramData.pattern7WereSubj.contains(t) { return true }
+        return t.hasSuffix("s") && t.count > 2 && !BigramData.pattern7PluralSExcept.contains(t)
+    }
+
+    /// Layer L (entry #43): the left-context frames
+    /// that decide a living twin before its verb
+    /// arrives.
+    private func pattern7LFire(fold nf: String, prev: [String], sentenceInitial si: Bool) -> Bool {
+        let p1 = prev.last ?? ""
+        let sickChain = prev.suffix(3).contains {
+            BigramData.pattern7CopulaSick.contains($0) || BigramData.pattern7DegreeSick.contains($0)
+        }
+        switch nf {
+        case "ill":
+            return si || (BigramData.pattern7Temporal.contains(p1) && !sickChain)
+        case "id":
+            return BigramData.pattern7Think.contains(p1)
+                || ["and", "but", "so"].contains(p1)
+        case "cant", "wont":
+            return BigramData.pattern7Subj.contains(p1) || si
+        case "lets":
+            return si || ["so", "now", "ok", "okay", "please", "just",
+                          "well", "come", "and", "but"].contains(p1)
+        case "shell", "hell", "shed":
+            return BigramData.pattern7Think.contains(p1)
+        case "wed":
+            return si || BigramData.pattern7Think.contains(p1)
+        default:
+            return false
+        }
+    }
+
+    /// The shared A/L decision (entry #43): the
+    /// A-table fires outright; a B twin fires only
+    /// through its L frame, never on a comma-class
+    /// completion, never blocked, never in a
+    /// Spanish-voting sentence.
+    private func pattern7Surface(typed w: String, prev: [String],
+                                 sentenceInitial si: Bool,
+                                 commaBlocked: Bool) -> String? {
+        guard pattern7CapitalisedOK(w) else { return nil }
+        guard !pattern7EsDominant(prev) else { return nil }
+        let nf = fold(w)
+        if let a = BigramData.pattern7A[nf] {
+            return patternCapitalise(a, like: w)
+        }
+        guard let b = BigramData.pattern7B[nf] else { return nil }
+        if commaBlocked { return nil }
+        if pattern7Blocked(fold: nf, prev: prev, next: nil) { return nil }
+        guard pattern7LFire(fold: nf, prev: prev, sentenceInitial: si) else { return nil }
+        return patternCapitalise(b, like: w)
+    }
+
+    /// Pattern 7's seat in the pattern stage
+    /// (entry #43): the comma gate reads the
+    /// completion kind the judge threaded through.
+    private func patternContractions(prev: [String], typed w: String,
+                                     punct: Character?) -> String? {
+        let si = pattern7SentenceInitial(marked: contextMarkedTokens(before: w))
+        let commaBlocked = punct == "," || punct == ";" || punct == ":"
+        return pattern7Surface(typed: w, prev: prev, sentenceInitial: si,
+                               commaBlocked: commaBlocked)
+    }
+
+    /// Pattern 7's bar seat (entry #43): when the
+    /// A/L decision already knows the contraction,
+    /// the bar leads with it — the chip and the
+    /// space agree. Bar pricing had no comma gate
+    /// (no completion kind exists mid-word).
+    private func pattern7BarSurface(typed prefix: String) -> String? {
+        guard pattern7CapitalisedOK(prefix) else { return nil }
+        let nf = fold(prefix)
+        guard BigramData.pattern7A[nf] != nil || BigramData.pattern7B[nf] != nil else { return nil }
+        if personal.contains(where: { fold($0) == nf }) { return nil }
+        if BigramData.foldedSeeds.contains(nf) { return nil }
+        if prefix.count >= 2, prefix == prefix.uppercased() { return nil }
+        let prev = contextFoldedTokens(before: localWord)
+        let frame = (prev.last ?? "") + "\u{1}" + nf
+        if patternBlacklist.contains(frame) { return nil }
+        let si = pattern7SentenceInitial(marked: contextMarkedTokens(before: localWord))
+        return pattern7Surface(typed: prefix, prev: prev, sentenceInitial: si,
+                               commaBlocked: false)
+    }
+
+    /// Pattern 7's retro branch (entry #43): at
+    /// word N+1's space completion, a group-(b)
+    /// previous word is judged with its deciding
+    /// verb in hand. Mirrors applyPairJoin's
+    /// rewrite; the caller sets pendingUndo over
+    /// both words and the frame blacklist key.
+    private func pattern7Retro(typed w: String)
+        -> (original: String, surface: String, frameKey: String)? {
+        guard let prevSurf = previousWord(before: w) else { return nil }
+        let nf = fold(prevSurf)
+        guard let bSurface = BigramData.pattern7B[nf] else { return nil }
+        guard pattern7CapitalisedOK(prevSurf) else { return nil }
+        if personal.contains(where: { fold($0) == nf }) { return nil }
+        if BigramData.foldedSeeds.contains(nf) { return nil }
+        if prevSurf.count >= 2, prevSurf == prevSurf.uppercased() { return nil }
+        // Tokens before the previous word: the
+        // context ends with w; peel w, the space,
+        // and the previous word off, then tokenise
+        // what remains (the context helpers demand
+        // the suffix word, so this mirrors their
+        // loops over the peeled head).
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.hasSuffix(w) else { return nil }
+        var head = String(ctx.dropLast(w.count))
+        guard head.hasSuffix(" ") else { return nil }
+        head = String(head.dropLast())
+        guard head.hasSuffix(prevSurf) else { return nil }
+        let beforePrev = String(head.dropLast(prevSurf.count))
+        let prev = pattern7FoldedTokens(beforePrev)
+        let marked = pattern7MarkedTokens(beforePrev)
+        let frameKey = (prev.last ?? "") + "\u{1}" + nf
+        if patternBlacklist.contains(frameKey) { return nil }
+        guard !pattern7EsDominant(prev) else { return nil }
+        let si = pattern7SentenceInitial(marked: marked)
+        let next = fold(w)
+        if pattern7Blocked(fold: nf, prev: prev, next: next) { return nil }
+        let bv = BigramData.pattern7BaseVerbs.contains(next)
+        let fit = BigramData.pattern7Fit[nf]?.contains(next) ?? false
+        let fire: Bool
+        switch nf {
+        case "ill":
+            fire = (bv && !BigramData.pattern7Nounish.contains(next)) || fit
+        case "id":
+            fire = bv || next == "rather" || fit
+        case "cant":
+            fire = bv || fit
+        case "wont":
+            fire = (bv && next != "to") || fit
+        case "lets":
+            fire = (bv && !["him", "her", "them", "us", "me", "it", "you"].contains(next)) || fit
+        case "shell":
+            fire = (bv && !BigramData.pattern7Nounish.contains(next)
+                    && !BigramData.pattern7ShellCompounds.contains(next)) || fit
+        case "hell", "wed":
+            fire = bv || fit
+        case "shed":
+            fire = (bv && !BigramData.pattern7ShedObjects.contains(next)) || fit
+        case "were":
+            fire = BigramData.pattern7Ing.contains(next)
+                || (next == "not" && si) || fit
+        case "its":
+            fire = ["a", "an", "the", "been"].contains(next)
+                || (BigramData.pattern7Ing.contains(next)
+                    && !BigramData.pattern7Nounish.contains(next)) || fit
+        case "well":
+            let p1 = prev.last ?? ""
+            fire = !BigramData.pattern7Participles.contains(next) && bv
+                && (si || ["and", "but", "so", "then", "now"].contains(p1)) && fit
+        default:
+            fire = false
+        }
+        guard fire else { return nil }
+        let surface = patternCapitalise(bSurface, like: prevSurf)
+        for _ in 0..<(w.count + 1 + prevSurf.count) {
+            textDocumentProxy.deleteBackward()
+        }
+        textDocumentProxy.insertText(surface + " " + w)
+        localWord = w
+        return (original: prevSurf, surface: surface, frameKey: frameKey)
+    }
+
+    /// contextFoldedTokens' loop over an arbitrary
+    /// head string (the retro branch peels two
+    /// words off the context first).
+    private func pattern7FoldedTokens(_ s: String) -> [String] {
+        var tokens: [String] = []
+        var cur = ""
+        for ch in s {
+            if ch.isLetter { cur.append(ch) }
+            else if !cur.isEmpty { tokens.append(fold(cur)); cur = "" }
+        }
+        if !cur.isEmpty { tokens.append(fold(cur)) }
+        return tokens
+    }
+
+    private func pattern7MarkedTokens(_ s: String) -> [String] {
+        var tokens: [String] = []
+        var cur = ""
+        for ch in s {
+            if ch.isLetter { cur.append(ch) }
+            else {
+                if !cur.isEmpty { tokens.append(fold(cur)); cur = "" }
+                if ch == "." || ch == "?" || ch == "!" || ch == "¿" {
+                    tokens.append(String(ch))
+                }
+            }
+        }
+        if !cur.isEmpty { tokens.append(fold(cur)) }
+        return tokens
+    }
+
+    // MARK: - v0.72i: opening marks (LABLOG #45)
+
+    /// The early-¿ decision (entry #45, mechanism
+    /// (c)): a sentence opening with a priced
+    /// interrogative frame earns its opening mark
+    /// at word 2. Returns the pair-shaped rewrite
+    /// or nil; the caller performs it.
+    private func markEarlyFrame(final: String, diaryKind: DiaryKind)
+        -> (finalText: String, original: String, kind: String,
+            w1Typed: String, w1Final: String, w2Final: String)? {
+        switch diaryKind {
+        case .none, .fix(.tf), .fix(.tp), .fix(.pt): break
+        default: return nil
+        }
+        guard lang != "en" else { return nil }
+        guard let w1 = previousWord(before: final) else { return nil }
+        let w1f = fold(w1), w2f = fold(final)
+        if personal.contains(where: { fold($0) == w1f || fold($0) == w2f }) { return nil }
+        if w1.count >= 2, w1 == w1.uppercased() { return nil }
+        if final.count >= 2, final == final.uppercased() { return nil }
+        // Sentence-start verification: exactly one
+        // word token since the last boundary, and
+        // it is w1; an existing ¿ refuses.
+        let marked = contextMarkedTokens(before: final)
+        if marked.contains("¿") { return nil }
+        var since: [String] = []
+        for t in marked.reversed() {
+            if t == "." || t == "?" || t == "!" { break }
+            since.append(t)
+        }
+        since.reverse()
+        guard since.count == 1, since[0] == w1f else { return nil }
+        let w2c = BigramData.markVerbForms.contains(w2f) ? "verb"
+            : (BigramData.markInterrog.contains(w2f) ? "interrog" : "other")
+        var kinds: [String] = []
+        if BigramData.markW1Fold.contains(w1f) { kinds.append("w1fold") }
+        if BigramData.markW2Fold.contains(w1f + "\u{1}" + w2c) {
+            kinds.append("w2fold:\(w1f)+\(w2c)")
+        }
+        if BigramData.markW2Acc.contains(w1.lowercased() + "\u{1}" + w2c) {
+            kinds.append("w2acc:\(w1.lowercased())+\(w2c)")
+        }
+        if BigramData.markPrep2OK.contains(w1f + "\u{1}" + w2f) {
+            kinds.append("prep2:\(w1f) \(w2f)")
+        }
+        if BigramData.markConnOK.contains(w1f + "\u{1}" + w2f) {
+            kinds.append("conn:\(w1f) \(w2f)")
+        }
+        guard let kind = kinds.first(where: {
+            !patternBlacklist.contains("mark¿\u{1}" + $0)
+        }) else { return nil }
+        let w1Interrog = BigramData.markInterrog.contains(w1f)
+        var w1Out = w1Interrog ? (BigramData.markAccent[w1f] ?? w1.lowercased())
+                               : w1.lowercased()
+        w1Out = w1Out.prefix(1).uppercased() + String(w1Out.dropFirst())
+        var w2Out = final
+        if !w1Interrog, let acc = BigramData.markAccent[w2f] {
+            w2Out = patternCapitalise(acc, like: final)
+        }
+        return (finalText: "¿" + w1Out + " " + w2Out,
+                original: w1 + " " + final,
+                kind: kind, w1Typed: w1, w1Final: w1Out, w2Final: w2Out)
+    }
+
+    /// Mechanism (a) (entry #45): when ? or ! is
+    /// typed, the closing mark itself is the
+    /// meaning signal — extract the sentence, run
+    /// the R6 rank-vote gate, and insert the
+    /// opening mark where the question or
+    /// exclamation begins (clause-aware for ¿,
+    /// sentence start for ¡). The cursor round
+    /// trip runs under suppressResync so the
+    /// synthetic move cannot re-derive shift or
+    /// localWord mid-flight; afterwards both are
+    /// re-derived from the document explicitly,
+    /// so typing on immediately stays coherent.
+    private func retroInsertOpeningMark(closing: Character) {
+        guard prudentEnabled, lang != "en" else { return }
+        if let t = fieldReturnKeyType, t == .search || t == .google || t == .yahoo { return }
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.last == closing else { return }
+        let mark = closing == "?" ? "¿" : "¡"
+        // Sentence extraction: scan back at most
+        // 1000 characters for a boundary; an
+        // abbreviation's full stop does not split.
+        let body = Array(ctx.dropLast())
+        var start = 0
+        var found = false
+        let scanFloor = max(0, body.count - 1000)
+        var i = body.count - 1
+        while i >= scanFloor {
+            let c = body[i]
+            if c == "\n" { start = i + 1; found = true; break }
+            if (c == "." || c == "!" || c == "?" || c == "…"),
+               i + 1 < body.count, body[i + 1] == " " {
+                if c == "." && markAbbreviation(body, dotAt: i) {
+                    i -= 1; continue
+                }
+                start = i + 1; found = true; break
+            }
+            i -= 1
+        }
+        if !found {
+            if body.count > 1000 { return }
+            start = 0
+        }
+        guard start < body.count else { return }
+        let sentenceChars = Array(body[start...])
+        let sentence = String(sentenceChars)
+        guard sentence.contains(where: { $0.isLetter }) else { return }
+        guard !sentence.contains("¿"), !sentence.contains("¡") else { return }
+        // The R6 rank-vote gate (entry #45): fire
+        // iff es-en >= 2, or es > en with a
+        // decisive word (rES <= 1000, rEN > 5000).
+        let words = pattern7FoldedTokens(sentence)
+        var es = 0, en = 0
+        var decisive = false
+        for t in words {
+            let rES = pairRankES[t] ?? Int.max
+            let rEN = pairRankEN[t] ?? Int.max
+            if rES < rEN { es += 1 } else if rEN < rES { en += 1 }
+            if rES <= 1000 && rEN > 5000 { decisive = true }
+        }
+        guard (es - en >= 2) || (es > en && decisive) else { return }
+        let (pos, cls) = markPlacement(sentenceChars: sentenceChars, mark: mark)
+        let firstFold = words.first ?? ""
+        let key = mark + "\u{1}" + cls + "\u{1}" + firstFold
+        if markBlacklist.contains(key) { return }
+        // UTF-16 distance from the placement point
+        // to the cursor, computed from the actual
+        // context string, never estimated.
+        let placementIdx = ctx.index(ctx.startIndex, offsetBy: start + pos)
+        let back = ctx[placementIdx...].utf16.count
+        suppressResync = true
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: -back)
+        textDocumentProxy.insertText(mark)
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: back + 1)
+        suppressResync = false
+        pendingMarkUndo = (mark: mark, placementClass: cls, firstWordFold: firstFold)
+        diaryMarkLine(mark: mark, placementClass: cls, undo: false)
+        localWord = currentWord()
+        recomputeShift()
+    }
+
+    private func markAbbreviation(_ body: [Character], dotAt i: Int) -> Bool {
+        var j = i - 1
+        var word = ""
+        while j >= 0 && body[j].isLetter {
+            word = String(body[j]) + word
+            j -= 1
+        }
+        if word.count == 1, let f = word.first, f.isUppercase { return true }
+        return ["sr", "sra", "dr", "dra", "etc", "ej", "pag"].contains(fold(word))
+    }
+
+    /// Placement v4 (entry #45): ¡ always opens
+    /// the sentence; ¿ opens where the question
+    /// begins — a tag tail, an interrogative
+    /// tail, or an interjection pre moves it
+    /// mid-sentence, unless the pre itself opens
+    /// interrogative, connective, or rhetorical.
+    private func markPlacement(sentenceChars s: [Character], mark: String)
+        -> (pos: Int, cls: String) {
+        func startPos() -> Int {
+            var j = 0
+            while j < s.count && " \t-—«\"'“”‘’".contains(s[j]) { j += 1 }
+            return j
+        }
+        let sp = startPos()
+        if mark == "¡" { return (sp, "start") }
+        var ci = -1
+        for (idx, c) in s.enumerated() where c == "," || c == ";" || c == "—" { ci = idx }
+        if ci <= 0 { return (sp, "start") }
+        let pre = pattern7FoldedTokens(String(s[..<ci]))
+        let tail = pattern7FoldedTokens(String(s[(ci + 1)...]))
+        if tail.isEmpty || pre.isEmpty { return (sp, "start") }
+        func mid() -> (Int, String) {
+            var j = ci + 1
+            while j < s.count && s[j] == " " { j += 1 }
+            return (j, "mid")
+        }
+        if BigramData.markTags.contains(tail.joined(separator: " ")) { return mid() }
+        let interrogTail = BigramData.markInterrog.contains(tail[0])
+            || (BigramData.markPrep2.contains(tail[0]) && tail.count > 1
+                && BigramData.markInterrog.contains(tail[1]))
+        if interrogTail {
+            if BigramData.markInterrog.contains(pre[0]) { return (sp, "start") }
+            if BigramData.markConnect.contains(pre[0]) && pre.count <= 2 { return (sp, "start") }
+            if pre[0] == "no" && pre.count >= 2 && BigramData.markVerbForms.contains(pre[1]) {
+                return (sp, "start")
+            }
+            return mid()
+        }
+        if pre.count <= 2 && BigramData.markInterj.contains(pre[0]) { return mid() }
+        return (sp, "start")
+    }
+
+    /// The mark undo offer is live only while the
+    /// cursor still stands at the closing mark
+    /// (trailing spaces allowed, as with the word
+    /// undo offer).
+    private func markUndoVisible() -> Bool {
+        guard let mu = pendingMarkUndo, localWord.isEmpty else { return false }
+        guard let ctx = textDocumentProxy.documentContextBeforeInput else { return false }
+        var t = ctx
+        while t.hasSuffix(" ") { t = String(t.dropLast()) }
+        let closing: Character = mu.mark == "¿" ? "?" : "!"
+        return t.last == closing
+    }
+
+    /// One tap on the quoted mark: the mark comes
+    /// out and its (mark, placement, first word)
+    /// frame is blacklisted — the mark stage's
+    /// undo road, mirroring the word undo's.
+    private func performMarkUndo() {
+        guard let mu = pendingMarkUndo else { return }
+        pendingMarkUndo = nil
+        diaryMarkLine(mark: mu.mark, placementClass: mu.placementClass, undo: true)
+        markBlacklist.insert(mu.mark + "\u{1}" + mu.placementClass + "\u{1}" + mu.firstWordFold)
+        UserDefaults.standard.set(Array(markBlacklist), forKey: "bk_mark_blacklist_v1")
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              let mIdx = ctx.lastIndex(of: Character(mu.mark)) else {
+            updateSuggestions()
+            return
+        }
+        let back = ctx[mIdx...].utf16.count
+        suppressResync = true
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: -back)
+        textDocumentProxy.deleteBackward()
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: back - 1)
+        suppressResync = false
+        localWord = currentWord()
+        recomputeShift()
+        updateSuggestions()
     }
 
     private func replaceCurrentWord(with fixed: String) {
@@ -4254,6 +5048,14 @@ class KeyboardViewController: UIInputViewController {
         // above the plain 62 — so the first chip IS the
         // Spanish word. Bench: det-frame chip0 right 496
         // (today 0), English frames unchanged.
+        // v0.72i (LABLOG entry #44): the synthesised
+        // twin, captured for the out loop — when the
+        // plain surface wins a chip for an UNKNOWN
+        // typed word, its synthesised twin must ride
+        // right behind it (the pool's fold key
+        // otherwise swallows the pair: "autocorreccion"
+        // showed no "autocorrección" chip to tap).
+        var synthTwin: String? = nil
         if lang != "en" {
             let lower = prefix.lowercased()
             var twin: String? = nil
@@ -4278,6 +5080,7 @@ class KeyboardViewController: UIInputViewController {
                 }
             }
             if let twin, twin != lower {
+                if !classTwin { synthTwin = twin }
                 addToPool(lower, 62 + contextBonus(lower))
                 let detGate = classTwin
                     && (contextFoldedTokens(before: prefix).last
@@ -4367,6 +5170,14 @@ class KeyboardViewController: UIInputViewController {
         var out: [String] = []
         for e in ranked {
             out.append(e.word)
+            // v0.72i (LABLOG entry #44): the plain
+            // surface of an unknown typed word carries
+            // its synthesised twin immediately behind
+            // it — the pair the fold key swallowed.
+            if e.word == prefix.lowercased(), !isKnownWord(prefix),
+               let st = synthTwin, !out.contains(st) {
+                out.append(st)
+            }
             if let sib = accentSibling(of: e.word), !out.contains(sib) {
                 out.append(sib)
             }
@@ -4379,6 +5190,15 @@ class KeyboardViewController: UIInputViewController {
                 out.append(twin)
             }
             if out.count >= 8 { break }
+        }
+        // v0.72i (LABLOG entry #43): contraction-first
+        // — when pattern 7's A/L decision already
+        // knows the contraction, the bar leads with
+        // it, so the chip and the space agree.
+        if let s = pattern7BarSurface(typed: prefix) {
+            if let idx = out.firstIndex(of: s) { out.remove(at: idx) }
+            out.insert(s, at: 0)
+            out = Array(out.prefix(8))
         }
         // v0.47i (pair memory): the boost is the LAST step
         // — the memorised target is pinned to the front of
@@ -4427,6 +5247,15 @@ class KeyboardViewController: UIInputViewController {
         "lets": "let's", "thats": "that's", "whats": "what's",
         "wheres": "where's", "heres": "here's", "theres": "there's",
         "whos": "who's", "hows": "how's", "whens": "when's",
+        // v0.72i (LABLOG entry #43): the map's gaps —
+        // pattern 7's A-table fires these at the
+        // space; the bar offers them too.
+        "hed": "he'd", "itd": "it'd", "whys": "why's",
+        "thatd": "that'd", "whatd": "what'd",
+        "couldve": "could've", "wouldve": "would've",
+        "shouldve": "should've", "mightve": "might've",
+        "mustve": "must've", "oclock": "o'clock",
+        "maam": "ma'am", "yall": "y'all",
     ]
     private func contractionTwin(of word: String) -> String? {
         Self.contractions[fold(word)]
@@ -4440,7 +5269,14 @@ class KeyboardViewController: UIInputViewController {
     /// keyboards adds it to the user dictionary.
     private func isSaveable(_ word: String, typed: String) -> Bool {
         let f = fold(word)
-        guard f.count >= 2, f == fold(typed) else { return false }
+        // v0.72i (LABLOG entry #44): the saveable
+        // test is diacritic-SENSITIVE — the chip
+        // must be the very word he typed, tilde and
+        // all. The fold test quoted the accented
+        // twin as saveable ("autocorrección" wore
+        // the quotes while the plain word he typed
+        // went unquoted and unsaveable).
+        guard f.count >= 2, word.lowercased() == typed.lowercased() else { return false }
         // v0.40i (Brian): a word already in My Words is NOT
         // saveable — the quotes mean "tap to save me", and
         // showing them for a word he already saved (his rumir,
@@ -4629,6 +5465,13 @@ class KeyboardViewController: UIInputViewController {
             if let u = undoOffer {
                 currentSuggestions = Array(([u.original] + currentSuggestions).prefix(8))
             }
+            // v0.72i (LABLOG entry #45): the mark undo
+            // offer takes the first seat the same way
+            // — the quoted opening mark, one tap to
+            // take it back out.
+            if markUndoVisible(), let mu = pendingMarkUndo {
+                currentSuggestions = Array(([mu.mark] + currentSuggestions).prefix(8))
+            }
             // v0.38i (Brian): his own word ALWAYS has the first
             // seat. "rumir" got eight near-words and no quoted
             // chip to save it with, because the verbatim word
@@ -4636,8 +5479,12 @@ class KeyboardViewController: UIInputViewController {
             // offer it (Ogawamachi was luck). Now an unknown
             // typed word leads the bar — in quotes, via the
             // saveable rendering — and tapping it saves it.
+            // v0.72i (LABLOG entry #44): the verbatim
+            // test is diacritic-sensitive too — an
+            // accented twin on the bar is not his
+            // word's seat; his plain word still leads.
             if target.count >= 2, !isKnownWord(target),
-               !currentSuggestions.contains(where: { fold($0) == fold(target) }) {
+               !currentSuggestions.contains(where: { $0.lowercased() == target.lowercased() }) {
                 currentSuggestions = Array(([target] + currentSuggestions).prefix(8))
             }
         }
@@ -4653,7 +5500,7 @@ class KeyboardViewController: UIInputViewController {
             ? currentSuggestions.firstIndex { isSaveable($0, typed: saveTarget) } : nil
         for (i, chip) in chips.enumerated() {
             if i < currentSuggestions.count {
-                if i == 0, undoOffer != nil {
+                if i == 0, undoOffer != nil || markUndoVisible() {
                     chip.setTitle("\"\(currentSuggestions[0])\"", for: .normal)
                 } else if i == saveableIdx {
                     chip.setTitle("\"\(currentSuggestions[i])\"", for: .normal)
@@ -4721,6 +5568,15 @@ class KeyboardViewController: UIInputViewController {
             updateSuggestions()
             return
         }
+        // v0.72i (LABLOG entry #45): chip 1 right after
+        // a retro-insert is the mark undo — the quoted
+        // opening mark. One tap takes it back out and
+        // blacklists its frame.
+        if i == 0, markUndoVisible() {
+            performMarkUndo()
+            return
+        }
+        pendingMarkUndo = nil
         // v0.33i: chip 1 right after a correction is the UNDO
         // offer — his original word, in quotes. One tap swaps the
         // fix back out and the corrector never touches it again.
@@ -4942,9 +5798,15 @@ class KeyboardViewController: UIInputViewController {
         if let sw = savedWord {
             diaryComplete(typed: diaryTyped, final: sw, kind: .none)
             diaryAct("S \(sw)", save: true)
-        } else if fold(diaryChosen) != fold(diaryTyped),
-                  !fold(diaryChosen).hasPrefix(fold(diaryTyped)),
+        } else if diaryChosen.lowercased() != diaryTyped.lowercased(),
+                  !diaryChosen.lowercased().hasPrefix(diaryTyped.lowercased()),
                   !EmojiData.wordEmojiValues.contains(word) {
+            // v0.72i (LABLOG entry #44): the C test is
+            // diacritic-sensitive — tapping the
+            // accented twin IS a correction (his hand
+            // chose the tilde); the lowercased prefix
+            // exclusion still keeps plain completions
+            // at .none.
             diaryComplete(typed: diaryTyped, final: diaryChosen, kind: .chip)
         } else {
             diaryComplete(typed: diaryTyped, final: diaryChosen, kind: .none)
@@ -5923,6 +6785,30 @@ class KeyboardViewController: UIInputViewController {
         }
     }
 
+    /// v0.72i (LABLOG entry #43): a pattern-7 retro
+    /// fire's diary line — an F:PT pair-style event
+    /// belonging to the PREVIOUS word, written
+    /// before the current completion's own line.
+    private func diaryRetroLine(typed: String, final: String) {
+        guard diaryEnabled else { return }
+        diaryRollIfNeeded(now: Date())
+        diaryLines.append(diaryLine(typed: typed, final: final, kind: .fix(.pt)))
+        diaryBump("f")
+        diaryPersist()
+    }
+
+    /// v0.72i (LABLOG entry #45): the opening-mark
+    /// event — Q on insert, U on undo, carrying
+    /// mark + placement class and never sentence
+    /// text (the diary's words-only discipline).
+    private func diaryMarkLine(mark: String, placementClass: String, undo: Bool) {
+        guard diaryEnabled else { return }
+        diaryRollIfNeeded(now: Date())
+        diaryLines.append("\(undo ? "U" : "Q") \(mark):\(placementClass)")
+        diaryBump(undo ? "u" : "f")
+        diaryPersist()
+    }
+
     /// Session roll (spec §2.5): a new session when the
     /// diary has none or the last completion is over
     /// 120 s old. Creates the aggregate entry, caps the
@@ -6448,7 +7334,14 @@ class KeyboardViewController: UIInputViewController {
             return
         }
         if text.count == 1, let c = text.first, !c.isLetter, c != " " {
-            completeWord()   // a punctuation mark completes a word
+            // v0.72i (LABLOG entry #45): a punctuation
+            // keystroke clears any mark undo offer
+            // (the ? or ! below may set a fresh one).
+            pendingMarkUndo = nil
+            // v0.72i (LABLOG entry #43): the completion
+            // kind rides into the judge — pattern 7's
+            // comma gate reads it.
+            completeWord(punct: c)   // a punctuation mark completes a word
             localWord = ""
             // v0.16 (Brian): punctuation hugs the word. "palabra" + space
             // + "!" used to stay "palabra !" — eat the space so it lands
@@ -6468,7 +7361,14 @@ class KeyboardViewController: UIInputViewController {
             out = (shift == .off) ? text.lowercased() : text.uppercased()
         }
         textDocumentProxy.insertText(out)
-        if out.count == 1, let oc = out.first, oc.isLetter { localWord.append(oc); pendingUndo = nil; pendingPairKey = nil; pendingPatternFrame = nil }
+        // v0.72i (LABLOG entry #45): the closing mark
+        // is the meaning signal — mechanism (a)
+        // retro-inserts the opening mark now, after
+        // the completion and the hug have landed.
+        if out == "?" || out == "!" {
+            retroInsertOpeningMark(closing: out.first!)
+        }
+        if out.count == 1, let oc = out.first, oc.isLetter { localWord.append(oc); pendingUndo = nil; pendingPairKey = nil; pendingPatternFrame = nil; pendingMarkUndo = nil }
         if text.count == 1, text.first!.isLetter {
             // v0.70i (LABLOG entry #40): a typed letter
             // consumes the one-shot arm and clears both
@@ -6814,6 +7714,7 @@ class KeyboardViewController: UIInputViewController {
         pendingUndo = nil   // v0.33i
         pendingPairKey = nil   // v0.47i: dies with pendingUndo
         pendingPatternFrame = nil   // v0.71i: dies with pendingUndo
+        pendingMarkUndo = nil   // v0.72i: the mark offer dies too
         pendingVariantKey = nil; pendingBaseChar = nil   // v0.4: base char may be gone
         textDocumentProxy.deleteBackward()
         if !localWord.isEmpty { localWord.removeLast() }
