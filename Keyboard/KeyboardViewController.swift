@@ -186,8 +186,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.74i"
-    private let versionMarker = "MyKeys v0.74i Respeto"
+    private let appVersionShort = "v0.75i"
+    private let versionMarker = "MyKeys v0.75i Cursor"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -4442,12 +4442,49 @@ class KeyboardViewController: UIInputViewController {
         suppressResync = true
         textDocumentProxy.adjustTextPosition(byCharacterOffset: -back)
         textDocumentProxy.insertText(mark)
-        textDocumentProxy.adjustTextPosition(byCharacterOffset: back + 1)
-        suppressResync = false
+        // v0.75i (LABLOG entry #48): after insertText
+        // the cursor already stands past the mark,
+        // so exactly `back` characters remain ahead
+        // of it — the shipped `back + 1` overshot
+        // the document end and the host dropped the
+        // restore, stranding the cursor at the
+        // sentence start (Brian, 2026-12-08). Restore
+        // by the exact count, then verify.
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: back)
         pendingMarkUndo = (mark: mark, placementClass: cls, firstWordFold: firstFold)
         diaryMarkLine(mark: mark, placementClass: cls, undo: false)
-        localWord = currentWord()
-        recomputeShift()
+        verifyCursorAfterMarkTrip(closing: closing)
+    }
+
+    /// v0.75i (LABLOG entry #48): the mark round
+    /// trip's closing invariant — when it ends,
+    /// the cursor stands immediately after the
+    /// closing mark. The restore above is exact,
+    /// but the host applies proxy moves on its
+    /// own schedule, so one runloop turn later
+    /// this reads the document back: if the
+    /// closing mark is still ahead of the cursor,
+    /// move forward to just past it. Only then
+    /// does suppression lift and localWord/shift
+    /// re-derive, so typing on stays coherent
+    /// either way the host sequenced the moves.
+    private func verifyCursorAfterMarkTrip(closing: Character) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if let before = self.textDocumentProxy.documentContextBeforeInput,
+               before.last != closing,
+               let after = self.textDocumentProxy.documentContextAfterInput,
+               let idx = after.firstIndex(of: closing) {
+                let dist = after[...idx].utf16.count
+                if dist > 0 {
+                    self.textDocumentProxy.adjustTextPosition(byCharacterOffset: dist)
+                }
+            }
+            self.suppressResync = false
+            self.localWord = self.currentWord()
+            self.recomputeShift()
+            self.updateSuggestions()
+        }
     }
 
     private func markAbbreviation(_ body: [Character], dotAt i: Int) -> Bool {
@@ -4532,14 +4569,19 @@ class KeyboardViewController: UIInputViewController {
             return
         }
         let back = ctx[mIdx...].utf16.count
+        // v0.75i (LABLOG entry #48): land AFTER the
+        // mark so deleteBackward removes the mark
+        // itself (the shipped -back landed before
+        // it, deleting the preceding character),
+        // then restore by the exact remaining count
+        // and verify, like the insert trip.
         suppressResync = true
-        textDocumentProxy.adjustTextPosition(byCharacterOffset: -back)
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: -(back - 1))
         textDocumentProxy.deleteBackward()
-        textDocumentProxy.adjustTextPosition(byCharacterOffset: back - 1)
-        suppressResync = false
-        localWord = currentWord()
-        recomputeShift()
-        updateSuggestions()
+        if back > 1 {
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: back - 1)
+        }
+        verifyCursorAfterMarkTrip(closing: mu.mark == "¿" ? "?" : "!")
     }
 
     private func replaceCurrentWord(with fixed: String) {
