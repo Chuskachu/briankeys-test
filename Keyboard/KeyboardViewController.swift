@@ -186,8 +186,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.70i"
-    private let versionMarker = "MyKeys v0.70i Reglas"
+    private let appVersionShort = "v0.71i"
+    private let versionMarker = "MyKeys v0.71i Tiempos"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -386,8 +386,29 @@ class KeyboardViewController: UIInputViewController {
     // pendingUndo: every site that sets or clears one
     // sets or clears the other (nil except a memory fire).
     private var pendingPairKey: String? = nil
+    // v0.71i (Corrector Lab Phase 9, LABLOG entry #41):
+    // when the pending undo belongs to a PATTERN fire,
+    // this holds the fire's frame key — the previous
+    // word's fold + \u{1} + the typed fold, recorded at
+    // fire time. Undoing it blacklists THAT FRAME in
+    // patternBlacklist below and never touches
+    // noCorrect: he rejected the swap in that frame,
+    // not the word family (the S75 lesson — a fold-level
+    // entry from a tildeFix undo silently gated the
+    // whole pattern stage). It lives and dies exactly
+    // with pendingUndo, like pendingPairKey.
+    private var pendingPatternFrame: String? = nil
     private let noCorrectKey = "bk_nocorrect_v1"
     private lazy var noCorrect: Set<String> = Set(wordStore.stringArray(forKey: noCorrectKey) ?? [])
+    // v0.71i (LABLOG entry #41): the pattern stage's
+    // own blacklist, keyed by frame (prev fold + \u{1} +
+    // typed fold). The pattern stage runs regardless of
+    // the fold-level noCorrect — agreement and accent
+    // are different judges — and a fire is blocked iff
+    // its frame stands here. Only pattern-fire undos
+    // populate it; TF/ED keep their fold gate.
+    private let patternBlacklistKey = "bk_pattern_blacklist_v1"
+    private lazy var patternBlacklist: Set<String> = Set(wordStore.stringArray(forKey: patternBlacklistKey) ?? [])
     // v0.47i (pair memory): three small stores in the
     // same drawer as My Words and noCorrect — the pairs
     // he has taught by tapping (folded typed form ->
@@ -1705,6 +1726,7 @@ class KeyboardViewController: UIInputViewController {
                 pendingUndo = (original: pair.originalText, corrected: pair.finalText)
                 pendingUndoForms = pair.blacklist
                 pendingPairKey = nil
+                pendingPatternFrame = nil
             } else {
                 // v0.47i: the judge now reports WHY it
                 // refused (autoFixDetailed) — pair memory
@@ -1714,6 +1736,15 @@ class KeyboardViewController: UIInputViewController {
                 // stage (never when a guard refused).
                 let judged = autoFixDetailed(for: w)
                 if let fixed = judged.fix {
+                    // v0.71i (LABLOG entry #41): a pattern
+                    // fire records its frame BEFORE the
+                    // swap — afterwards the document ends
+                    // with the fixed word and the frame's
+                    // previous token is no longer readable
+                    // the same way.
+                    let patternFrame = judged.channel == .pt
+                        ? (contextFoldedTokens(before: w).last ?? "") + "\u{1}" + fold(w)
+                        : nil
                     replaceCurrentWord(with: fixed)
                     final = fixed
                     diaryKind = .fix(judged.channel ?? .ed)
@@ -1721,6 +1752,7 @@ class KeyboardViewController: UIInputViewController {
                     pendingUndo = (original: w, corrected: fixed)
                     pendingUndoForms = nil
                     pendingPairKey = nil
+                    pendingPatternFrame = patternFrame
                     // (v0.2: the corrector's old double-tick haptic is gone —
                     // haptics are space-only now. The corrector is parked anyway.)
                 } else if judged.refusal == .noCandidate || judged.refusal == .margin,
@@ -1732,6 +1764,7 @@ class KeyboardViewController: UIInputViewController {
                     pendingUndo = (original: w, corrected: memFixed)
                     pendingUndoForms = nil
                     pendingPairKey = pairKey(typedFold: fold(w), chosenFold: fold(memFixed))
+                    pendingPatternFrame = nil
                 }
             }
         }
@@ -1824,9 +1857,15 @@ class KeyboardViewController: UIInputViewController {
         // words that DO exist — arreglé, larga — because
         // the sentence around them says so). A pattern fire
         // is a fix like any other here: replaceCurrentWord
-        // swaps it, the undo chip offers his original, and
-        // reverting blacklists it the same way.
-        if !noCorrect.contains(fw), let p = patternContextFix(for: w, folded: fw) { return (p, .fixed, .pt) }
+        // swaps it, the undo chip offers his original.
+        // v0.71i (LABLOG entry #41): the stage no longer
+        // sits behind the fold-level noCorrect — a
+        // tildeFix undo's fossil entry ("papas", S75) was
+        // silently gating every pattern. The stage now
+        // answers to its own frame-level blacklist
+        // (patternBlacklist): reverting a pattern fire
+        // blacklists that frame, not the word family.
+        if let p = patternContextFix(for: w, folded: fw) { return (p, .fixed, .pt) }
         guard w.count >= 4 else {
             // v0.52i (Corrector Lab Phase 4, LABLOG entry
             // #20): below the length guard, the context-
@@ -2183,7 +2222,13 @@ class KeyboardViewController: UIInputViewController {
     /// measured rule (entry #23: the scoped package's
     /// measured cost was exactly zero everywhere, and
     /// ek -> el fires in Brian's real frame).
-    private let nonWordForms: Set<String> = ["ek"]
+    /// v0.71i (LABLOG entry #41): "qur" admitted by the
+    /// same five tests — in the EN list (rank 28,651)
+    /// with no authority entry, zero corpus attestation,
+    /// and a mirror that fires que under the v2c release
+    /// below (its 1.31 margin never reaches the
+    /// photo-finish branch; the release zone carries it).
+    private let nonWordForms: Set<String> = ["ek", "qur"]
 
     /// v0.52i (Corrector Lab Phase 4, LABLOG entries #15
     /// and #20): fixes for SHORT words — 2-3 letters that
@@ -2443,7 +2488,40 @@ class KeyboardViewController: UIInputViewController {
                 return fixed
             }
         }
-        guard best.score - runnerUp >= requiredMargin else { return nil }
+        // v0.71i (LABLOG entry #41): the v2c release, in
+        // the margin-failed zone the sister arbitration
+        // above leaves behind. When the score gap cannot
+        // separate the field but the previous word's
+        // counts attest the winner at 10x the runner-up,
+        // the winner fires — release-only: counts may
+        // free the score winner, never crown the rival
+        // (the either-seat reading, v2a, was rejected on
+        // coherence: 876 shapes would change their
+        // TARGET with the previous word; v2c holds target
+        // flips at 2). Both-zero refuses by the same
+        // arithmetic (0 >= 10 is false). This is the zone
+        // that carries qur (margin 1.31; (que,que)=1204
+        // against (que,sur)=0). Bench: ES 62R/3W,
+        // adversarial 49R/56W, traps 0, zero violations
+        // on all 8,247 valid forms.
+        if best.score - runnerUp < requiredMargin {
+            if let prev = prev, !rivals.isEmpty,
+               let runnerWord = rivals.filter({ $0.score == runnerUp })
+                                      .map({ $0.word }).max() {
+                let pf = fold(prev)
+                let cw = bigramPairCount(pf, bestFold)
+                let cr = bigramPairCount(pf, fold(runnerWord))
+                if Double(cw) >= 10.0 * Double(max(cr, 1)) {
+                    var fixed = best.word
+                    // Keep his capitalisation.
+                    if let first = w.first, first.isUppercase {
+                        fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
+                    }
+                    return fixed
+                }
+            }
+            return nil
+        }
         // The context gate: the previous word, read from
         // the document exactly as the pair stage reads it.
         guard let prev = prev else { return nil }
@@ -2482,8 +2560,25 @@ class KeyboardViewController: UIInputViewController {
         // surface its max() names.
         let runnerWord = rivals.filter { $0.score == runnerUp }.map { $0.word }.max()
         let cr = runnerWord.map { bigramPairCount(pf, fold($0)) } ?? 0
-        if cw == 0 && cr == 0 { return nil }
-        guard Double(cw) >= 10.0 * Double(max(cr, 1)) else { return nil }
+        // v0.71i (LABLOG entry #41): the v1r20
+        // winner-rank waiver. Brian's S141 "qhe" fired
+        // after "Tiene" but stayed after "viendo": the
+        // field, gate and margin (4.38) were identical —
+        // the verdict flipped on seed thinness (the
+        // shipped seed never saw (viendo, que); the full
+        // table holds 41). When the margin verdict has
+        // passed, the runner-up's fit is zero, and the
+        // winner is a top-20 word in either list (a
+        // function-word winner — que, not haz), the
+        // both-zero/ratio refusal is waived: pair silence
+        // about a function word is not evidence against
+        // it. Measured R22.0/W0.4 (55:1), zeropair 0
+        // forms, standing benches identical to v1b,
+        // sweeps still zero — qhe now fires in both of
+        // Brian's frames.
+        if Double(cw) < 10.0 * Double(max(cr, 1)) {
+            guard cr == 0, let r = pairRank[bestFold], r <= 20 else { return nil }
+        }
         var fixed = best.word
         // Keep his capitalisation.
         if let first = w.first, first.isUppercase {
@@ -2902,6 +2997,25 @@ class KeyboardViewController: UIInputViewController {
         return tokens
     }
 
+    /// The same window in the surfaces he typed —
+    /// tokenised identically to contextFoldedTokens, so
+    /// index i names the same word in both streams.
+    /// Pattern 6 reads it where the fold cannot speak:
+    /// "él" against the article "el", and a capitalised
+    /// subject before "no" ("MyKeys no arreglo").
+    private func contextSurfaceTokens(before w: String) -> [String] {
+        let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
+        guard ctx.hasSuffix(w) else { return [] }
+        var tokens: [String] = []
+        var cur = ""
+        for ch in ctx.dropLast(w.count) {
+            if ch.isLetter { cur.append(ch) }
+            else if !cur.isEmpty { tokens.append(cur); cur = "" }
+        }
+        if !cur.isEmpty { tokens.append(cur) }
+        return tokens
+    }
+
     /// The same window with the punctuation kept: folded
     /// word tokens in order, plus "¿" and the sentence-end
     /// marks (".", "?", "!") as tokens of their own —
@@ -2940,19 +3054,38 @@ class KeyboardViewController: UIInputViewController {
         return fixed
     }
 
-    /// The stage: pattern 1, then pattern 2, then
-    /// pattern 3 — the lab's pattern_context order, with
-    /// como admitted in v0.49i — then pattern 4, the
+    /// The stage: pattern 1, then pattern 6 (the
+    /// verb-tense frames, v0.71i, LABLOG entry #42 —
+    /// directly after pattern 1, whose subjunctive veto
+    /// it defers to), then pattern 2, then pattern 3 —
+    /// the lab's pattern_context order, with como
+    /// admitted in v0.49i — then pattern 4, the
     /// determiner-twin (v0.50i), then patterns 5 and
     /// 5b, the Phase 9 determiner arbitrations
-    /// (v0.70i, LABLOG entry #39). Returns the swapped
+    /// (v0.70i, LABLOG entry #39). Since v0.71i the
+    /// stage answers to its frame-level blacklist
+    /// (LABLOG entry #41), not the fold-level
+    /// noCorrect. Returns the swapped
     /// surface or nil.
     private func patternContextFix(for w: String, folded fw: String) -> String? {
         if personal.contains(where: { fold($0) == fw }) { return nil }
         if foldedSeeds.contains(fw) { return nil }
         if w.count >= 2 && w == w.uppercased() { return nil }
         let prev = contextFoldedTokens(before: w)
+        // v0.71i (LABLOG entry #41): the frame-level
+        // pattern blacklist — a fire is blocked iff
+        // (prev_last_fold, typed_fold) stands in it.
+        // The fold-level noCorrect no longer gates this
+        // stage (see autoFixDetailed); My Words above
+        // still do (Principle #1).
+        let frameKey = (prev.last ?? "") + "\u{1}" + fw
+        if patternBlacklist.contains(frameKey) { return nil }
         if let r = patternSubjunctive(prev: prev, typed: w) { return r }
+        // v0.71i (LABLOG entry #42): pattern 6, the
+        // verb-tense frames — after pattern 1, whose
+        // subjunctive veto and repaired PAST direction
+        // speak first.
+        if let r = patternTenseFrames(prev: prev, prevSurf: contextSurfaceTokens(before: w), typed: w) { return r }
         if let r = patternAgreement(prev: prev, typed: w) { return r }
         if let r = patternComo(typed: w) { return r }
         if let r = patternDeterminerTwin(prev: prev, typed: w) { return r }
@@ -2974,7 +3107,7 @@ class KeyboardViewController: UIInputViewController {
     /// rules. (patterns_v1.pattern_subjunctive.)
     private func patternSubjunctive(prev: [String], typed w: String) -> String? {
         let fw = fold(w)
-        if personal.contains(where: { fold($0) == fw }) || noCorrect.contains(fw) { return nil }
+        if personal.contains(where: { fold($0) == fw }) { return nil }
         guard let pair = BigramData.twinPairs[fw] else { return nil }
         let low = w.lowercased()
         guard low == pair.pret || low == pair.subj else { return nil }
@@ -2983,6 +3116,18 @@ class KeyboardViewController: UIInputViewController {
             return patternCapitalise(pair.subj, like: w)
         }
         if frame == .past && low == pair.subj {
+            // v0.71i (LABLOG entry #42): the PAST
+            // direction's repair. As shipped it fired
+            // "ayer por la tarde" -> "tardé" (bench
+            // R313/W229, p.58): a past marker in the
+            // window is not a verb frame when a pure
+            // determiner stands immediately before the
+            // word, and 33 folds are priced out of the
+            // swap entirely. With both gates the bench
+            // reads R279/W31. The SUBJ direction above
+            // is untouched.
+            if let last = prev.last, BigramData.pattern6PureDet.contains(last) { return nil }
+            if BigramData.pattern6AExcl.contains(fw) { return nil }
             return patternCapitalise(pair.pret, like: w)
         }
         return nil
@@ -3017,6 +3162,145 @@ class KeyboardViewController: UIInputViewController {
         return nil
     }
 
+    /// PATTERN 6 — the verb-tense frames (Corrector
+    /// Lab Phase 9, LABLOG entry #42; experiments42e's
+    /// finals). Valid plain surfaces that are also verb
+    /// forms — the subjunctive/present/imperfect twins
+    /// TF's guards correctly refuse ("la guarde" for
+    /// guardé, "no sabia" for sabía) — swapped only
+    /// where the left context's frame decides the tense.
+    /// Three reviewed tables (BigramData.pattern6A/B/C);
+    /// the typed word must equal the plain surface
+    /// exactly and be lowercase (pattern 5's gate).
+    /// Bench (OPUS, 869,189 occurrences): A R16,214/
+    /// W1,669, B R3,552/W402, C per-twin R4,150/W299,
+    /// R4,367/W266, R249/W36 — the wrongs audited as
+    /// mostly subtitle tilde-omission noise (a plain
+    /// reading grammatically impossible in its frame).
+    /// Runs after pattern 1, whose subjunctive veto
+    /// speaks first; My Words and the frame blacklist
+    /// gate it in patternContextFix.
+    private func patternTenseFrames(prev: [String], prevSurf: [String], typed w: String) -> String? {
+        guard w == w.lowercased() else { return nil }
+        let fw = fold(w)
+        let frameClass = patternContextClass(prev)
+        // Shape A — preterite 1sg -é against subjunctive
+        // -e. Gates: no subjunctive frame, no 3sg-subject
+        // evidence (the preterite is 1sg), no pure
+        // determiner immediately before. Fire on a past
+        // frame, a past anchor, a si-chain, or lic4 —
+        // a clitic frame with no subjunctive licensor
+        // anywhere in the left context.
+        if let row = BigramData.pattern6A[fw], w == row.plain {
+            let s6 = prev.suffix(6)
+            let lic4 = (prev.last.map { BigramData.pattern6Clitics.contains($0) } ?? false)
+                && !prev.contains("que")
+                && !s6.contains(where: { BigramData.pattern6Licensors.contains($0) })
+                && !patternAnchorBigram(prev, "tal", "vez")
+                && !patternAnchorBigram(prev, "en", "cuanto")
+                && !patternAnchorBigram(prev, "tan", "pronto")
+                && !patternAnchorBigram(prev, "en", "caso")
+                && !patternCliticChain(prev, "no")
+            if frameClass != .subj,
+               !prev.suffix(3).contains(where: { $0 == "ella" || $0 == "usted" }),
+               !prevSurf.suffix(3).contains(where: { $0.lowercased() == "él" }),
+               !(prev.last.map { BigramData.pattern6PureDet.contains($0) } ?? false),
+               frameClass == .past || s6.contains("recien")
+                || patternAnchorBigram(prev, "otro", "dia")
+                || patternAnchorBigram(prev, "semana", "pasada")
+                || patternAnchorBigram(prev, "mes", "pasado")
+                || patternAnchorBigram(prev, "ano", "pasado")
+                || patternCliticChain(prev, "si") || lic4 {
+                return row.past
+            }
+        }
+        // Shape B — preterite 3sg -ó against present
+        // 1sg -o. Gates: no determiner immediately
+        // before (the noun reading), no "yo" near (the
+        // 1sg reading), no subjunctive frame. Fire on a
+        // 3sg person-chain (ella/usted/él with only
+        // clitics or "no" between), on "no" behind a
+        // capitalised subject ("MyKeys no arreglo" —
+        // bench-blind on a lowercased corpus; the frame
+        // rests on Brian's specimen and the proper-name
+        // argument), or on a past anchor with no
+        // determiner in the last three.
+        if let row = BigramData.pattern6B[fw], w == row.plain {
+            if let last = prev.last,
+               !BigramData.pattern6Det.contains(last),
+               !prev.suffix(4).contains("yo"),
+               frameClass != .subj {
+                var chain = false
+                for back in 1...4 {
+                    let idx = prev.count - back
+                    guard idx >= 0 else { break }
+                    let isSubject = prev[idx] == "ella" || prev[idx] == "usted"
+                        || (idx < prevSurf.count && prevSurf[idx].lowercased() == "él")
+                    if isSubject,
+                       prev[(idx + 1)...].allSatisfy({ BigramData.pattern6Clitics.contains($0) || $0 == "no" }) {
+                        chain = true
+                        break
+                    }
+                }
+                let subjNoCap = last == "no" && prevSurf.count >= 2
+                    && prevSurf[prevSurf.count - 2].first?.isUppercase == true
+                let anchors = frameClass == .past
+                    && !prev.suffix(3).contains(where: { BigramData.pattern6Det.contains($0) })
+                if chain || subjNoCap || anchors {
+                    return row.past
+                }
+            }
+        }
+        // Shape C — the three imperfect twins. Gates:
+        // no determiner and no copula immediately before
+        // (the noun/adjective readings); "hacia" behind
+        // a motion verb is the preposition. tenia/sabia
+        // fire on no/person/si frames; hacia on
+        // no/person only (the si frame priced negative).
+        if let past = BigramData.pattern6C[fw], w == fw {
+            if let last = prev.last,
+               !BigramData.pattern6Det.contains(last),
+               !BigramData.pattern6Copulas.contains(last) {
+                let person = last == "yo" || last == "ella" || last == "usted"
+                    || prevSurf.last?.lowercased() == "él"
+                if fw == "hacia" {
+                    if !BigramData.pattern6Motion.contains(last), last == "no" || person {
+                        return past
+                    }
+                } else if last == "no" || person || patternCliticChain(prev, "si") {
+                    return past
+                }
+            }
+        }
+        return nil
+    }
+
+    /// target + [clitic]* + twin: the target stands
+    /// within three tokens back with only clitics
+    /// between (the lab's _clitic_chain).
+    private func patternCliticChain(_ prev: [String], _ target: String) -> Bool {
+        for back in 1...3 {
+            let idx = prev.count - back
+            guard idx >= 0 else { return false }
+            if prev[idx] == target,
+               prev[(idx + 1)...].allSatisfy({ BigramData.pattern6Clitics.contains($0) }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// The bigram stands adjacent inside the last six
+    /// tokens (the lab's _anchor_bigram).
+    private func patternAnchorBigram(_ prev: [String], _ a: String, _ b: String) -> Bool {
+        let seg = Array(prev.suffix(6))
+        guard seg.count >= 2 else { return false }
+        for i in 0..<(seg.count - 1) where seg[i] == a && seg[i + 1] == b {
+            return true
+        }
+        return false
+    }
+
     /// PATTERN 2 — feminine adjective number agreement.
     /// One of the 55 hand-reviewed feminine adjectives
     /// (BigramData.patternAdjFemFolds — the hand list IS
@@ -3029,7 +3313,7 @@ class KeyboardViewController: UIInputViewController {
     /// for line.)
     private func patternAgreement(prev: [String], typed w: String) -> String? {
         let fw = fold(w)
-        if personal.contains(where: { fold($0) == fw }) || noCorrect.contains(fw) { return nil }
+        if personal.contains(where: { fold($0) == fw }) { return nil }
         guard BigramData.patternAdjFemFolds.contains(fw), !fw.hasSuffix("s") else { return nil }
         let pluralFold = fw + "s"
         guard foldedESSet.contains(pluralFold),
@@ -3109,11 +3393,11 @@ class KeyboardViewController: UIInputViewController {
     /// completion-time stage has not seen — so they are
     /// deliberately absent here. Only the exact surface
     /// "como" (any capitalisation) is a candidate; My
-    /// Words and the never-correct list are
-    /// untouchable, as in every pattern.
+    /// Words are untouchable, as in every pattern
+    /// (and the frame blacklist gates the stage).
     private func patternComo(typed w: String) -> String? {
         let fw = fold(w)
-        if personal.contains(where: { fold($0) == fw }) || noCorrect.contains(fw) { return nil }
+        if personal.contains(where: { fold($0) == fw }) { return nil }
         guard w.lowercased() == "como" else { return nil }
         let prev = contextMarkedTokens(before: w)
         // F1 — question-initial: the last "¿" in the
@@ -3168,7 +3452,7 @@ class KeyboardViewController: UIInputViewController {
     /// list are untouchable, as in every pattern.
     private func patternDeterminerTwin(prev: [String], typed w: String) -> String? {
         let fw = fold(w)
-        if personal.contains(where: { fold($0) == fw }) || noCorrect.contains(fw) { return nil }
+        if personal.contains(where: { fold($0) == fw }) { return nil }
         guard w == w.lowercased(), fw == w else { return nil }
         guard let twin = BigramData.twinClass[fw] else { return nil }
         guard let last = prev.last, BigramData.twinDeterminers.contains(last) else { return nil }
@@ -3199,12 +3483,12 @@ class KeyboardViewController: UIInputViewController {
     /// table (560/560 over the full census it was
     /// reviewed from). The typed word must be
     /// lowercase (the lab's gate); capitalisation is
-    /// preserved via patternCapitalise. My Words and
-    /// the never-correct list are untouchable, as in
-    /// every pattern.
+    /// preserved via patternCapitalise. My Words are
+    /// untouchable, as in every pattern (and the
+    /// frame blacklist gates the stage).
     private func patternDeterminerGender(prev: [String], typed w: String) -> String? {
         let fw = fold(w)
-        if personal.contains(where: { fold($0) == fw }) || noCorrect.contains(fw) { return nil }
+        if personal.contains(where: { fold($0) == fw }) { return nil }
         guard w == w.lowercased() else { return nil }
         guard let group = BigramData.pattern5Groups[fw],
               let last = prev.last,
@@ -3234,11 +3518,11 @@ class KeyboardViewController: UIInputViewController {
     ///        readings dominate.
     /// Patterns may swap valid surfaces under frames;
     /// TF's guards do not bind this stage. My Words
-    /// and the never-correct list are untouchable, as
-    /// in every pattern.
+    /// are untouchable, as in every pattern (and
+    /// the frame blacklist gates the stage).
     private func patternDeterminerPOS(prev: [String], typed w: String) -> String? {
         let fw = fold(w)
-        if personal.contains(where: { fold($0) == fw }) || noCorrect.contains(fw) { return nil }
+        if personal.contains(where: { fold($0) == fw }) { return nil }
         guard w == w.lowercased(), let last = prev.last else { return nil }
         if w == fw, let e = BigramData.pattern5bFwd[fw],
            let gn = BigramData.detGenderNumber[last],
@@ -4457,12 +4741,23 @@ class KeyboardViewController: UIInputViewController {
             // pairing and never touches noCorrect.
             let undoPairKey = pendingPairKey
             pendingPairKey = nil
+            // v0.71i (LABLOG entry #41): a pattern fire's
+            // undo carries its frame key instead — it
+            // blacklists that frame for the pattern stage
+            // and never touches noCorrect, so TF/ED judge
+            // the word family exactly as before.
+            let undoPatternFrame = pendingPatternFrame
+            pendingPatternFrame = nil
             for _ in 0..<(u.corrected.count + 1) { textDocumentProxy.deleteBackward() }
             textDocumentProxy.insertText(u.original)
             learn(u.original)
             noteCompleted(u.original)
             if let undoPairKey = undoPairKey {
                 pairMemoryBan(key: undoPairKey)
+            } else if let undoPatternFrame = undoPatternFrame {
+                patternBlacklist.insert(undoPatternFrame)
+                wordStore.set(Array(patternBlacklist), forKey: patternBlacklistKey)
+                UserDefaults.standard.set(Array(patternBlacklist), forKey: patternBlacklistKey)
             } else {
                 if let undoForms = undoForms {
                     for f in undoForms { noCorrect.insert(f) }
@@ -6173,7 +6468,7 @@ class KeyboardViewController: UIInputViewController {
             out = (shift == .off) ? text.lowercased() : text.uppercased()
         }
         textDocumentProxy.insertText(out)
-        if out.count == 1, let oc = out.first, oc.isLetter { localWord.append(oc); pendingUndo = nil; pendingPairKey = nil }
+        if out.count == 1, let oc = out.first, oc.isLetter { localWord.append(oc); pendingUndo = nil; pendingPairKey = nil; pendingPatternFrame = nil }
         if text.count == 1, text.first!.isLetter {
             // v0.70i (LABLOG entry #40): a typed letter
             // consumes the one-shot arm and clears both
@@ -6518,6 +6813,7 @@ class KeyboardViewController: UIInputViewController {
         }
         pendingUndo = nil   // v0.33i
         pendingPairKey = nil   // v0.47i: dies with pendingUndo
+        pendingPatternFrame = nil   // v0.71i: dies with pendingUndo
         pendingVariantKey = nil; pendingBaseChar = nil   // v0.4: base char may be gone
         textDocumentProxy.deleteBackward()
         if !localWord.isEmpty { localWord.removeLast() }

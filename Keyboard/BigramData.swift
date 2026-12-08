@@ -124592,6 +124592,1452 @@ sus
         "vosotros", "vosotras", "ellos", "ellas", "ustedes",
     ]
 
+
+    /// Pattern 6's tense-twin tables (Corrector Lab
+    /// Phase 9, LABLOG entry #42; experiments42e's ship
+    /// tables). Shape A: preterite 1sg -é against the
+    /// present subjunctive -e (582 rows; the 615-lemma
+    /// census minus the 33 fold-priced exclusions).
+    /// Shape B: preterite 3sg -ó against present 1sg -o
+    /// (717 rows; 721 minus armo/bajo/creo/enfermo).
+    /// Shape C: the three imperfect twins (tenía,
+    /// sabía, hacía). Rows read "fold plain past": the
+    /// typed word must equal the plain surface exactly
+    /// before any frame may swap it.
+    static let pattern6A: [String: (plain: String, past: String)] = {
+        var m: [String: (plain: String, past: String)] = [:]
+        for line in pattern6ARaw.split(separator: "\n") {
+            let p = line.split(separator: " ")
+            if p.count == 3 { m[String(p[0])] = (plain: String(p[1]), past: String(p[2])) }
+        }
+        return m
+    }()
+
+    static let pattern6B: [String: (plain: String, past: String)] = {
+        var m: [String: (plain: String, past: String)] = [:]
+        for line in pattern6BRaw.split(separator: "\n") {
+            let p = line.split(separator: " ")
+            if p.count == 3 { m[String(p[0])] = (plain: String(p[1]), past: String(p[2])) }
+        }
+        return m
+    }()
+
+    static let pattern6C: [String: String] = [
+        "tenia": "tenía", "sabia": "sabía", "hacia": "hacía",
+    ]
+
+    /// The 33 Shape-A folds the bench priced out of
+    /// pattern 6 (W >= 15 at p < .5, plus
+    /// present-collision folds — tarde, este, entre...).
+    /// Pattern 1's PAST direction reads the same set:
+    /// its repair (LABLOG entry #42) blocks the swap
+    /// on these folds and behind a pure determiner.
+    static let pattern6AExcl: Set<String> = [
+        "adelante", "alegre", "alquile", "ayude", "calle",
+        "che", "chupe", "clave", "corte", "cree",
+        "disculpe", "doble", "entre", "este", "firme",
+        "funde", "guste", "lance", "libre", "llame",
+        "masacre", "mire", "nade", "neve", "pague",
+        "pare", "perdone", "porte", "presente", "sangre",
+        "sente", "talle", "tarde",
+    ]
+
+    /// Pattern 6's frame vocabularies (LABLOG entry
+    /// #42; experiments42's sets, folded like the
+    /// context tokens they are compared against).
+    /// pattern6PureDet is DETERMINERS minus the
+    /// clitics, plus "el" — the block that keeps
+    /// "ayer por la tarde" from becoming "tardé" while
+    /// leaving the clitic frames ("la guarde") open.
+    static let pattern6Det: Set<String> = [
+        "el", "la", "los", "las", "un", "una", "unos", "unas",
+        "este", "esta", "estos", "estas", "ese", "esa", "esos",
+        "esas", "aquel", "aquella", "aquellos", "aquellas", "mi",
+        "mis", "tu", "tus", "su", "sus", "nuestro", "nuestra",
+        "nuestros", "nuestras", "vuestro", "vuestra", "vuestros",
+        "vuestras", "cada", "cualquier", "cualquiera", "otro",
+        "otra", "otros", "otras", "mismo", "misma", "mismos",
+        "mismas", "todo", "toda", "todos", "todas", "algun",
+        "alguna", "algunos", "algunas", "ningun", "ninguna",
+        "ninguno", "cierto", "cierta", "ciertos", "ciertas",
+        "ambos", "ambas", "varios", "varias", "mucho", "mucha",
+        "muchos", "muchas", "poco", "poca", "pocos", "pocas",
+        "tanto", "tanta", "tantos", "tantas", "cuanto", "cuanta",
+        "cuantos", "cuantas", "tal", "tales",
+    ]
+
+    static let pattern6Clitics: Set<String> = [
+        "la", "lo", "le", "las", "los", "les", "me", "te",
+        "se", "nos", "os",
+    ]
+
+    static let pattern6PureDet: Set<String> = [
+        "el", "un", "una", "unos", "unas",
+        "este", "esta", "estos", "estas", "ese", "esa", "esos",
+        "esas", "aquel", "aquella", "aquellos", "aquellas", "mi",
+        "mis", "tu", "tus", "su", "sus", "nuestro", "nuestra",
+        "nuestros", "nuestras", "vuestro", "vuestra", "vuestros",
+        "vuestras", "cada", "cualquier", "cualquiera", "otro",
+        "otra", "otros", "otras", "mismo", "misma", "mismos",
+        "mismas", "todo", "toda", "todos", "todas", "algun",
+        "alguna", "algunos", "algunas", "ningun", "ninguna",
+        "ninguno", "cierto", "cierta", "ciertos", "ciertas",
+        "ambos", "ambas", "varios", "varias", "mucho", "mucha",
+        "muchos", "muchas", "poco", "poca", "pocos", "pocas",
+        "tanto", "tanta", "tantos", "tantas", "cuanto", "cuanta",
+        "cuantos", "cuantas", "tal", "tales",
+    ]
+
+    /// lic4's licensor set: the bare subjunctive
+    /// licensors plus the widened round (LABLOG entry
+    /// #42, experiments42e's LIC4).
+    static let pattern6Licensors: Set<String> = [
+        "cuando", "aunque", "mientras", "ojala", "quiza",
+        "quizas", "quien", "quienes", "donde", "adonde",
+        "como", "probablemente", "posiblemente",
+        "cualquiera", "cualesquiera",
+    ]
+
+    static let pattern6Copulas: Set<String> = [
+        "era", "es", "fue", "estaba", "esta", "parecia",
+        "parece", "resultaba", "resulta", "sigue", "seguia",
+        "quedo", "queda", "anda", "andaba", "viene", "venia",
+        "se", "me", "te",
+    ]
+
+    /// Motion verbs and direction nouns: behind one,
+    /// "hacia" reads as the preposition, never the
+    /// imperfect (LABLOG entry #42).
+    static let pattern6Motion: Set<String> = [
+        "iba", "va", "van", "fue", "viene", "vienen",
+        "camina", "caminan", "caminaba", "corre", "corren",
+        "corria", "mira", "miran", "miraba", "llega", "llegan",
+        "llegaba", "sale", "salen", "salia", "entra", "entran",
+        "entraba", "vuelve", "vuelven", "volvia", "sube",
+        "suben", "subia", "baja", "bajan", "bajaba", "sigue",
+        "siguen", "seguia", "dirige", "dirigen", "dirigia",
+        "avanza", "avanzan", "avanzaba", "regresa", "regresan",
+        "regresaba", "viaja", "viajan", "viajaba", "anda",
+        "andan", "andaba", "gira", "giran", "giraba", "apunta",
+        "apuntan", "apuntaba", "senala", "senalan", "senalaba",
+        "inclina", "inclinan", "inclinaba", "marcha", "marchan",
+        "marchaba", "parte", "parten", "partia", "huye",
+        "huyen", "huia", "escapa", "escapan", "escapaba",
+        "cruza", "cruzan", "cruzaba", "pasa", "pasan", "pasaba",
+        "lleva", "llevan", "llevaba", "trae", "traen", "traia",
+        "empuja", "empujan", "empujaba", "tira", "tiran",
+        "tiraba", "arrastra", "arrastran", "arrastraba",
+        "desliza", "deslizan", "deslizaba", "rueda", "ruedan",
+        "rodaba", "flota", "flotan", "flotaba", "nada", "nadan",
+        "nadaba", "vuela", "vuelan", "volaba",
+        "camino", "caminos", "rumbo", "direccion",
+    ]
+
+    private static let pattern6ARaw = """
+abandone abandone abandoné
+aborde aborde abordé
+abrace abrace abracé
+abuse abuse abusé
+acabe acabe acabé
+acampe acampe acampé
+accione accione accioné
+acelere acelere aceleré
+acepte acepte acepté
+acerque acerque acerqué
+aclare aclare aclaré
+aconseje aconseje aconsejé
+acorde acorde acordé
+acose acose acosé
+acoste acoste acosté
+acostumbre acostumbre acostumbré
+active active activé
+actualice actualice actualicé
+actue actue actué
+acumule acumule acumulé
+acuse acuse acusé
+adapte adapte adapté
+adivine adivine adiviné
+administre administre administré
+adopte adopte adopté
+adore adore adoré
+afecte afecte afecté
+afeite afeite afeité
+afirme afirme afirmé
+afloje afloje aflojé
+afronte afronte afronté
+agarre agarre agarré
+agite agite agité
+agote agote agoté
+agrade agrade agradé
+agregue agregue agregué
+aguante aguante aguanté
+ahogue ahogue ahogué
+ahorque ahorque ahorqué
+ahorre ahorre ahorré
+ajuste ajuste ajusté
+alargue alargue alargué
+alcance alcance alcancé
+alce alce alcé
+aleje aleje alejé
+alerte alerte alerté
+alimente alimente alimenté
+alinee alinee alineé
+almacene almacene almacené
+almorce almorce almorcé
+altere altere alteré
+alucine alucine aluciné
+amarre amarre amarré
+amenace amenace amenacé
+analice analice analicé
+anime anime animé
+aniquile aniquile aniquilé
+anote anote anoté
+anule anule anulé
+anuncie anuncie anuncié
+apague apague apagué
+aparte aparte aparté
+aplaste aplaste aplasté
+aplique aplique apliqué
+aporte aporte aporté
+aposte aposte aposté
+apoye apoye apoyé
+aprecie aprecie aprecié
+apresure apresure apresuré
+aproveche aproveche aproveché
+apunte apunte apunté
+arme arme armé
+arranque arranque arranqué
+arrase arrase arrasé
+arrastre arrastre arrastré
+arrebate arrebate arrebaté
+arregle arregle arreglé
+arreste arreste arresté
+arriesgue arriesgue arriesgué
+arroje arroje arrojé
+arruine arruine arruiné
+asalte asalte asalté
+asegure asegure aseguré
+asesine asesine asesiné
+asigne asigne asigné
+asuste asuste asusté
+ataque ataque ataqué
+ate ate até
+aterrice aterrice aterricé
+atrape atrape atrapé
+atraque atraque atraqué
+atravese atravese atravesé
+atropelle atropelle atropellé
+audicione audicione audicioné
+aumente aumente aumenté
+autorice autorice autoricé
+avance avance avancé
+avise avise avisé
+azote azote azoté
+baile baile bailé
+baje baje bajé
+baste baste basté
+beneficie beneficie beneficié
+bese bese besé
+bloquee bloquee bloqueé
+bombardee bombardee bombardeé
+borre borre borré
+bote bote boté
+brille brille brillé
+brinde brinde brindé
+brote brote broté
+burle burle burlé
+busque busque busqué
+cabalgue cabalgue cabalgué
+cabree cabree cabreé
+cace cace cacé
+cague cague cagué
+calente calente calenté
+califique califique califiqué
+calme calme calmé
+cambie cambie cambié
+camine camine caminé
+cancele cancele cancelé
+canse canse cansé
+cante cante canté
+capture capture capturé
+cargue cargue cargué
+case case casé
+castigue castigue castigué
+cause cause causé
+cave cave cavé
+celebre celebre celebré
+cene cene cené
+centre centre centré
+cerre cerre cerré
+chequee chequee chequeé
+chille chille chillé
+choque choque choqué
+clone clone cloné
+cobre cobre cobré
+cocine cocine cociné
+colabore colabore colaboré
+colapse colapse colapsé
+cole cole colé
+colgue colgue colgué
+coloque coloque coloqué
+combine combine combiné
+comence comence comencé
+comente comente comenté
+complete complete completé
+complique complique compliqué
+comporte comporte comporté
+compre compre compré
+comprobe comprobe comprobé
+comunique comunique comuniqué
+concentre concentre concentré
+condene condene condené
+conecte conecte conecté
+confie confie confié
+confirme confirme confirmé
+confisque confisque confisqué
+congele congele congelé
+conserve conserve conservé
+considere considere consideré
+consulte consulte consulté
+contacte contacte contacté
+contamine contamine contaminé
+conteste conteste contesté
+contraataque contraataque contraataqué
+contrate contrate contraté
+controle controle controlé
+converse converse conversé
+convoque convoque convoqué
+coopere coopere cooperé
+copie copie copié
+coquetee coquetee coqueteé
+corrobore corrobore corroboré
+coste coste costé
+critique critique critiqué
+cruce cruce crucé
+cuestione cuestione cuestioné
+cuide cuide cuidé
+culpe culpe culpé
+cure cure curé
+debilite debilite debilité
+decepcione decepcione decepcioné
+declare declare declaré
+dedique dedique dediqué
+defraude defraude defraudé
+deje deje dejé
+delate delate delaté
+deletree deletree deletreé
+demande demande demandé
+demore demore demoré
+demostre demostre demostré
+denuncie denuncie denuncié
+deposite deposite deposité
+derrame derrame derramé
+derribe derribe derribé
+derrote derrote derroté
+derrumbe derrumbe derrumbé
+desactive desactive desactivé
+desaloje desaloje desalojé
+desarme desarme desarmé
+desarrolle desarrolle desarrollé
+desate desate desaté
+desayune desayune desayuné
+descanse descanse descansé
+descargue descargue descargué
+descarte descarte descarté
+desconecte desconecte desconecté
+deseche deseche deseché
+desee desee deseé
+desembarque desembarque desembarqué
+desestime desestime desestimé
+designe designe designé
+deslice deslice deslicé
+desmaye desmaye desmayé
+desmonte desmonte desmonté
+desnude desnude desnudé
+despegue despegue despegué
+despeje despeje despejé
+desperdicie desperdicie desperdicié
+desperte desperte desperté
+despiste despiste despisté
+desprecie desprecie desprecié
+destape destape destapé
+destaque destaque destaqué
+destroce destroce destrocé
+detecte detecte detecté
+determine determine determiné
+detone detone detoné
+devore devore devoré
+dibuje dibuje dibujé
+dicte dicte dicté
+disfrace disfrace disfracé
+disfrute disfrute disfruté
+disipe disipe disipé
+dispare dispare disparé
+divorcie divorcie divorcié
+divulgue divulgue divulgué
+domine domine dominé
+done done doné
+duche duche duché
+dude dude dudé
+duplique duplique dupliqué
+dure dure duré
+eche eche eché
+eduque eduque eduqué
+ejecute ejecute ejecuté
+elabore elabore elaboré
+eleve eleve elevé
+elimine elimine eliminé
+embarque embarque embarqué
+emborrache emborrache emborraché
+empaque empaque empaqué
+empece empece empecé
+empeore empeore empeoré
+emplee emplee empleé
+empuje empuje empujé
+enamore enamore enamoré
+encaje encaje encajé
+encante encante encanté
+encarcele encarcele encarcelé
+encargue encargue encargué
+encerre encerre encerré
+encontre encontre encontré
+enderece enderece enderecé
+enfade enfade enfadé
+enferme enferme enfermé
+enfoque enfoque enfoqué
+enfrente enfrente enfrenté
+enganche enganche enganché
+engorde engorde engordé
+enoje enoje enojé
+enrede enrede enredé
+enrolle enrolle enrollé
+ensaye ensaye ensayé
+ensucie ensucie ensucié
+entere entere enteré
+enterre enterre enterré
+entregue entregue entregué
+entrene entrene entrené
+entreviste entreviste entrevisté
+envenene envenene envenené
+envie envie envié
+equivoque equivoque equivoqué
+erre erre erré
+escale escale escalé
+escape escape escapé
+escuche escuche escuché
+espante espante espanté
+espere espere esperé
+estabilice estabilice estabilicé
+estacione estacione estacioné
+estafe estafe estafé
+estalle estalle estallé
+estire estire estiré
+estrelle estrelle estrellé
+estrene estrene estrené
+estropee estropee estropeé
+estudie estudie estudié
+evacue evacue evacué
+evite evite evité
+evolucione evolucione evolucioné
+exagere exagere exageré
+examine examine examiné
+experimente experimente experimenté
+explique explique expliqué
+explore explore exploré
+explote explote exploté
+exprese exprese expresé
+expulse expulse expulsé
+facilite facilite facilité
+falle falle fallé
+falte falte falté
+fastidie fastidie fastidié
+felicite felicite felicité
+fije fije fijé
+filme filme filmé
+filtre filtre filtré
+finalice finalice finalicé
+financie financie financié
+flote flote floté
+folle folle follé
+force force forcé
+forme forme formé
+formule formule formulé
+fracase fracase fracasé
+fume fume fumé
+funcione funcione funcioné
+fusile fusile fusilé
+gane gane gané
+garantice garantice garanticé
+gaste gaste gasté
+genere genere generé
+gire gire giré
+golpee golpee golpeé
+grabe grabe grabé
+gradue gradue gradué
+grite grite grité
+guarde guarde guardé
+hable hable hablé
+humille humille humillé
+identifique identifique identifiqué
+ignore ignore ignoré
+ilegue ilegue ilegué
+ilumine ilumine iluminé
+impacte impacte impacté
+implante implante implanté
+implique implique impliqué
+importe importe importé
+impresione impresione impresioné
+impulse impulse impulsé
+incendie incendie incendié
+incline incline incliné
+incremente incremente incrementé
+incrimine incrimine incriminé
+indique indique indiqué
+infecte infecte infecté
+infle infle inflé
+informe informe informé
+ingrese ingrese ingresé
+inhale inhale inhalé
+inicie inicie inicié
+inserte inserte inserté
+inspeccione inspeccione inspeccioné
+inspire inspire inspiré
+instale instale instalé
+insulte insulte insulté
+intente intente intenté
+intercambie intercambie intercambié
+intercepte intercepte intercepté
+interese interese interesé
+interprete interprete interpreté
+interrogue interrogue interrogué
+intimide intimide intimidé
+inunde inunde inundé
+invente invente inventé
+investigue investigue investigué
+involucre involucre involucré
+inyecte inyecte inyecté
+jale jale jalé
+jugue jugue jugué
+junte junte junté
+juzgue juzgue juzgué
+ladre ladre ladré
+largue largue largué
+lastime lastime lastimé
+levante levante levanté
+libere libere liberé
+lidere lidere lideré
+lidie lidie lidié
+lie lie lié
+ligue ligue ligué
+limpie limpie limpié
+liquide liquide liquidé
+llegue llegue llegué
+llene llene llené
+lleve lleve llevé
+llore llore lloré
+localice localice localicé
+logre logre logré
+luche luche luché
+machaque machaque machaqué
+madure madure maduré
+manche manche manché
+mande mande mandé
+maneje maneje manejé
+manipule manipule manipulé
+marche marche marché
+marque marque marqué
+mee mee meé
+mejore mejore mejoré
+memorice memorice memoricé
+mencione mencione mencioné
+mezcle mezcle mezclé
+moje moje mojé
+moleste moleste molesté
+monte monte monté
+mostre mostre mostré
+movilice movilice movilicé
+mude mude mudé
+multiplique multiplique multipliqué
+navegue navegue navegué
+necesite necesite necesité
+negocie negocie negocié
+nombre nombre nombré
+nomine nomine nominé
+notifique notifique notifiqué
+obligue obligue obligué
+observe observe observé
+oculte oculte oculté
+ocupe ocupe ocupé
+odie odie odié
+olvide olvide olvidé
+opere opere operé
+ordene ordene ordené
+organice organice organicé
+orine orine oriné
+otorgue otorgue otorgué
+participe participe participé
+pase pase pasé
+pasee pasee paseé
+patee patee pateé
+pegue pegue pegué
+pelee pelee peleé
+penetre penetre penetré
+perfore perfore perforé
+perjudique perjudique perjudiqué
+perturbe perturbe perturbé
+pesque pesque pesqué
+pille pille pillé
+pinche pinche pinché
+pinte pinte pinté
+pique pique piqué
+pise pise pisé
+pisotee pisotee pisoteé
+planee planee planeé
+pose pose posé
+practique practique practiqué
+pregunte pregunte pregunté
+preocupe preocupe preocupé
+prepare prepare preparé
+preserve preserve preservé
+presione presione presioné
+preste preste presté
+prive prive privé
+procese procese procesé
+prolongue prolongue prolongué
+pronuncie pronuncie pronuncié
+propague propague propagué
+proporcione proporcione proporcioné
+prospere prospere prosperé
+proteste proteste protesté
+provoque provoque provoqué
+publique publique publiqué
+quede quede quedé
+queje queje quejé
+queme queme quemé
+quite quite quité
+raje raje rajé
+rastree rastree rastreé
+reaccione reaccione reaccioné
+realice realice realicé
+reanude reanude reanudé
+rebote rebote reboté
+rece rece recé
+rechace rechace rechacé
+reclame reclame reclamé
+reclute reclute recluté
+recobre recobre recobré
+recompense recompense recompensé
+recorde recorde recordé
+recorte recorte recorté
+recupere recupere recuperé
+redacte redacte redacté
+reemplace reemplace reemplacé
+registre registre registré
+regrese regrese regresé
+relacione relacione relacioné
+rellene rellene rellené
+remate remate rematé
+renuncie renuncie renuncié
+repare repare reparé
+repase repase repasé
+replique replique repliqué
+reporte reporte reporté
+represente represente representé
+resbale resbale resbalé
+rescate rescate rescaté
+respalde respalde respaldé
+respete respete respeté
+restaure restaure restauré
+resucite resucite resucité
+resulte resulte resulté
+rete rete reté
+retire retire retiré
+retome retome retomé
+retorne retorne retorné
+retrase retrase retrasé
+revele revele revelé
+revoque revoque revoqué
+rodee rodee rodeé
+sacrifique sacrifique sacrifiqué
+salte salte salté
+salude salude saludé
+salve salve salvé
+sane sane sané
+saque saque saqué
+secuestre secuestre secuestré
+seleccione seleccione seleccioné
+selle selle sellé
+separe separe separé
+seque seque sequé
+signifique signifique signifiqué
+silbe silbe silbé
+simule simule simulé
+solicite solicite solicité
+solte solte solté
+solucione solucione solucioné
+soporte soporte soporté
+sospeche sospeche sospeché
+subestime subestime subestimé
+suicide suicide suicidé
+sujete sujete sujeté
+sume sume sumé
+supere supere superé
+suplique suplique supliqué
+susurre susurre susurré
+tape tape tapé
+termine termine terminé
+testifique testifique testifiqué
+tire tire tiré
+tome tome tomé
+toque toque toqué
+torture torture torturé
+trabaje trabaje trabajé
+trague trague tragué
+traicione traicione traicioné
+tranquilice tranquilice tranquilicé
+transforme transforme transformé
+transporte transporte transporté
+traslade traslade trasladé
+traspase traspase traspasé
+trate trate traté
+triunfe triunfe triunfé
+tumbe tumbe tumbé
+ubique ubique ubiqué
+use use usé
+utilice utilice utilicé
+vacile vacile vacilé
+vengue vengue vengué
+verifique verifique verifiqué
+viaje viaje viajé
+viole viole violé
+vire vire viré
+visite visite visité
+voltee voltee volteé
+vomite vomite vomité
+vote vote voté
+zarpe zarpe zarpé
+"""
+
+    private static let pattern6BRaw = """
+abandono abandono abandonó
+abofeteo abofeteo abofeteó
+abordo abordo abordó
+abrazo abrazo abrazó
+abuso abuso abusó
+acabo acabo acabó
+acampo acampo acampó
+acciono acciono accionó
+acelero acelero aceleró
+acepto acepto aceptó
+acerco acerco acercó
+acerto acerto acertó
+aclaro aclaro aclaró
+aconsejo aconsejo aconsejó
+acordo acordo acordó
+acorto acorto acortó
+acoso acoso acosó
+acosto acosto acostó
+acostumbro acostumbro acostumbró
+activo activo activó
+actualizo actualizo actualizó
+actuo actuo actuó
+acumulo acumulo acumuló
+acuso acuso acusó
+adapto adapto adaptó
+adelanto adelanto adelantó
+adelgazo adelgazo adelgazó
+adivino adivino adivinó
+administro administro administró
+admiro admiro admiró
+adopto adopto adoptó
+adoro adoro adoró
+afecto afecto afectó
+afeito afeito afeitó
+afirmo afirmo afirmó
+aflojo aflojo aflojó
+afronto afronto afrontó
+agarro agarro agarró
+agoto agoto agotó
+agrado agrado agradó
+agrando agrando agrandó
+agrego agrego agregó
+aguanto aguanto aguantó
+ahogo ahogo ahogó
+ahorco ahorco ahorcó
+ahorro ahorro ahorró
+ahuyento ahuyento ahuyentó
+aislo aislo aisló
+ajusto ajusto ajustó
+alargo alargo alargó
+alcanzo alcanzo alcanzó
+alego alego alegó
+alegro alegro alegró
+alento alento alentó
+alerto alerto alertó
+alimento alimento alimentó
+alineo alineo alineó
+almaceno almaceno almacenó
+almorzo almorzo almorzó
+alojo alojo alojó
+alquilo alquilo alquiló
+alucino alucino alucinó
+alzo alzo alzó
+amarro amarro amarró
+amenazo amenazo amenazó
+amo amo amó
+analizo analizo analizó
+aniquilo aniquilo aniquiló
+anoto anoto anotó
+anticipo anticipo anticipó
+anulo anulo anuló
+anuncio anuncio anunció
+apago apago apagó
+aparco aparco aparcó
+aparto aparto apartó
+aplasto aplasto aplastó
+aplico aplico aplicó
+aporto aporto aportó
+aposto aposto apostó
+apoyo apoyo apoyó
+aprecio aprecio apreció
+apresuro apresuro apresuró
+apreto apreto apretó
+aprobo aprobo aprobó
+aprovecho aprovecho aprovechó
+apunto apunto apuntó
+arranco arranco arrancó
+arraso arraso arrasó
+arrastro arrastro arrastró
+arrebato arrebato arrebató
+arreglo arreglo arregló
+arresto arresto arrestó
+arriesgo arriesgo arriesgó
+arrojo arrojo arrojó
+arruino arruino arruinó
+asalto asalto asaltó
+aseguro aseguro aseguró
+asesino asesino asesinó
+asigno asigno asignó
+asusto asusto asustó
+ataco ataco atacó
+aterrizo aterrizo aterrizó
+aterrorizo aterrorizo aterrorizó
+atestiguo atestiguo atestiguó
+atraco atraco atracó
+atrapo atrapo atrapó
+atraveso atraveso atravesó
+atropello atropello atropelló
+aumento aumento aumentó
+autorizo autorizo autorizó
+avanzo avanzo avanzó
+avergonzo avergonzo avergonzó
+averiguo averiguo averiguó
+aviso aviso avisó
+ayudo ayudo ayudó
+azoto azoto azotó
+bailo bailo bailó
+basto basto bastó
+bautizo bautizo bautizó
+beneficio beneficio benefició
+beso beso besó
+bloqueo bloqueo bloqueó
+bombardeo bombardeo bombardeó
+borro borro borró
+brillo brillo brilló
+brindo brindo brindó
+broto broto brotó
+burlo burlo burló
+busco busco buscó
+cabalgo cabalgo cabalgó
+cabreo cabreo cabreó
+cago cago cagó
+calculo calculo calculó
+calento calento calentó
+califico califico calificó
+callo callo calló
+calmo calmo calmó
+cambio cambio cambió
+camino camino caminó
+cancelo cancelo canceló
+canso canso cansó
+canto canto cantó
+capto capto captó
+capturo capturo capturó
+cargo cargo cargó
+caso caso casó
+castigo castigo castigó
+causo causo causó
+cavo cavo cavó
+cazo cazo cazó
+celebro celebro celebró
+ceno ceno cenó
+centro centro centró
+chantajeo chantajeo chantajeó
+chequeo chequeo chequeó
+chillo chillo chilló
+cho cho chó
+chupo chupo chupó
+cito cito citó
+clasifico clasifico clasificó
+clavo clavo clavó
+cobro cobro cobró
+cocino cocino cocinó
+colaboro colaboro colaboró
+colapso colapso colapsó
+colgo colgo colgó
+coloco coloco colocó
+combino combino combinó
+comento comento comentó
+comenzo comenzo comenzó
+comparo comparo comparó
+completo completo completó
+complico complico complicó
+comporto comporto comportó
+compro compro compró
+comprobo comprobo comprobó
+comunico comunico comunicó
+concentro concentro concentró
+condeno condeno condenó
+conecto conecto conectó
+confeso confeso confesó
+confio confio confió
+confirmo confirmo confirmó
+confisco confisco confiscó
+confronto confronto confrontó
+congelo congelo congeló
+conquisto conquisto conquistó
+conservo conservo conservó
+considero considero consideró
+consolo consolo consoló
+conspiro conspiro conspiró
+consulto consulto consultó
+contacto contacto contactó
+contamino contamino contaminó
+contesto contesto contestó
+continuo continuo continuó
+conto conto contó
+contraataco contraataco contraatacó
+contrato contrato contrató
+controlo controlo controló
+converso converso conversó
+convoco convoco convocó
+coopero coopero cooperó
+copio copio copió
+coqueteo coqueteo coqueteó
+corroboro corroboro corroboró
+corto corto cortó
+costo costo costó
+crio crio crió
+critico critico criticó
+cruzo cruzo cruzó
+cuestiono cuestiono cuestionó
+cuido cuido cuidó
+culpo culpo culpó
+curo curo curó
+debilito debilito debilitó
+decepciono decepciono decepcionó
+declaro declaro declaró
+decoro decoro decoró
+dedico dedico dedicó
+defeco defeco defecó
+defraudo defraudo defraudó
+dejo dejo dejó
+delato delato delató
+deletreo deletreo deletreó
+demando demando demandó
+demoro demoro demoró
+demostro demostro demostró
+denuncio denuncio denunció
+deposito deposito depositó
+derramo derramo derramó
+derribo derribo derribó
+derroto derroto derrotó
+derrumbo derrumbo derrumbó
+desactivo desactivo desactivó
+desafio desafio desafió
+desalojo desalojo desalojó
+desarmo desarmo desarmó
+desarrollo desarrollo desarrolló
+desato desato desató
+desayuno desayuno desayunó
+descanso descanso descansó
+descargo descargo descargó
+descarto descarto descartó
+descifro descifro descifró
+desconecto desconecto desconectó
+desecho desecho desechó
+desembarco desembarco desembarcó
+desencadeno desencadeno desencadenó
+desenterro desenterro desenterró
+deseo deseo deseó
+deserto deserto desertó
+desestimo desestimo desestimó
+designo designo designó
+deslizo deslizo deslizó
+desmayo desmayo desmayó
+desmonto desmonto desmontó
+desnudo desnudo desnudó
+despego despego despegó
+despejo despejo despejó
+desperdicio desperdicio desperdició
+desperto desperto despertó
+desplego desplego desplegó
+desprecio desprecio despreció
+destaco destaco destacó
+destapo destapo destapó
+destrozo destrozo destrozó
+desvio desvio desvió
+detecto detecto detectó
+determino determino determinó
+detono detono detonó
+devoro devoro devoró
+diagnostico diagnostico diagnosticó
+dibujo dibujo dibujó
+dicto dicto dictó
+disculpo disculpo disculpó
+disfrazo disfrazo disfrazó
+disfruto disfruto disfrutó
+disipo disipo disipó
+disparo disparo disparó
+divorcio divorcio divorció
+divulgo divulgo divulgó
+doblo doblo dobló
+dreno dreno drenó
+ducho ducho duchó
+dudo dudo dudó
+duplico duplico duplicó
+duro duro duró
+echo echo echó
+edito edito editó
+educo educo educó
+ejecuto ejecuto ejecutó
+elaboro elaboro elaboró
+elevo elevo elevó
+elimino elimino eliminó
+embarco embarco embarcó
+emborracho emborracho emborrachó
+emigro emigro emigró
+empaco empaco empacó
+emparejo emparejo emparejó
+empeoro empeoro empeoró
+empezo empezo empezó
+empleo empleo empleó
+empujo empujo empujó
+enamoro enamoro enamoró
+encajo encajo encajó
+encanto encanto encantó
+encarcelo encarcelo encarceló
+encargo encargo encargó
+encaro encaro encaró
+encerro encerro encerró
+encontro encontro encontró
+enderezo enderezo enderezó
+enfado enfado enfadó
+enfoco enfoco enfocó
+enfrento enfrento enfrentó
+engancho engancho enganchó
+engendro engendro engendró
+engordo engordo engordó
+enojo enojo enojó
+enredo enredo enredó
+enrollo enrollo enrolló
+ensayo ensayo ensayó
+ensucio ensucio ensució
+entero entero enteró
+enterro enterro enterró
+entrego entrego entregó
+entreno entreno entrenó
+entrevisto entrevisto entrevistó
+entro entro entró
+enveneno enveneno envenenó
+envio envio envió
+equivoco equivoco equivocó
+erro erro erró
+escalo escalo escaló
+escapo escapo escapó
+escucho escucho escuchó
+espanto espanto espantó
+espero espero esperó
+espio espio espió
+esquivo esquivo esquivó
+estabilizo estabilizo estabilizó
+estaciono estaciono estacionó
+estafo estafo estafó
+estallo estallo estalló
+estiro estiro estiró
+estornudo estornudo estornudó
+estrangulo estrangulo estranguló
+estrecho estrecho estrechó
+estrello estrello estrelló
+estreno estreno estrenó
+estropeo estropeo estropeó
+estudio estudio estudió
+etiqueto etiqueto etiquetó
+evacuo evacuo evacuó
+evaluo evaluo evaluó
+evito evito evitó
+evoluciono evoluciono evolucionó
+exagero exagero exageró
+examino examino examinó
+excavo excavo excavó
+experimento experimento experimentó
+explico explico explicó
+exploro exploro exploró
+exploto exploto explotó
+expreso expreso expresó
+expulso expulso expulsó
+extermino extermino exterminó
+fabrico fabrico fabricó
+facilito facilito facilitó
+fallo fallo falló
+falsifico falsifico falsificó
+falto falto faltó
+fastidio fastidio fastidió
+felicito felicito felicitó
+ficho ficho fichó
+fijo fijo fijó
+filmo filmo filmó
+filtro filtro filtró
+finalizo finalizo finalizó
+financio financio financió
+firmo firmo firmó
+floto floto flotó
+follo follo folló
+forjo forjo forjó
+formo formo formó
+forzo forzo forzó
+fotografio fotografio fotografió
+fracaso fracaso fracasó
+fumo fumo fumó
+funciono funciono funcionó
+fundo fundo fundó
+fusilo fusilo fusiló
+gano gano ganó
+garantizo garantizo garantizó
+gasto gasto gastó
+genero genero generó
+giro giro giró
+goberno goberno gobernó
+golpeo golpeo golpeó
+grabo grabo grabó
+graduo graduo graduó
+grito grito gritó
+guardo guardo guardó
+guio guio guió
+gusto gusto gustó
+hablo hablo habló
+hackeo hackeo hackeó
+heredo heredo heredó
+horneo horneo horneó
+humillo humillo humilló
+identifico identifico identificó
+ideo ideo ideó
+ignoro ignoro ignoró
+ilumino ilumino iluminó
+imagino imagino imaginó
+impacto impacto impactó
+implanto implanto implantó
+implico implico implicó
+importo importo importó
+impresiono impresiono impresionó
+improviso improviso improvisó
+impulso impulso impulsó
+inauguro inauguro inauguró
+incendio incendio incendió
+incito incito incitó
+inclino inclino inclinó
+incorporo incorporo incorporó
+incremento incremento incrementó
+incrimino incrimino incriminó
+indago indago indagó
+indico indico indicó
+infecto infecto infectó
+inflo inflo infló
+influencio influencio influenció
+informo informo informó
+ingreso ingreso ingresó
+inhalo inhalo inhaló
+inicio inicio inició
+inserto inserto insertó
+inspecciono inspecciono inspeccionó
+inspiro inspiro inspiró
+instalo instalo instaló
+insulto insulto insultó
+intento intento intentó
+intercambio intercambio intercambió
+intercepto intercepto interceptó
+intereso intereso interesó
+interpreto interpreto interpretó
+interrogo interrogo interrogó
+intimido intimido intimidó
+inundo inundo inundó
+invento invento inventó
+investigo investigo investigó
+invito invito invitó
+invoco invoco invocó
+involucro involucro involucró
+inyecto inyecto inyectó
+jalo jalo jaló
+jugo jugo jugó
+junto junto juntó
+juro juro juró
+juzgo juzgo juzgó
+ladro ladro ladró
+lanzo lanzo lanzó
+largo largo largó
+lastimo lastimo lastimó
+lavo lavo lavó
+levanto levanto levantó
+libro libro libró
+lidero lidero lideró
+lidio lidio lidió
+limito limito limitó
+limpio limpio limpió
+liquido liquido liquidó
+llamo llamo llamó
+llego llego llegó
+lleno lleno llenó
+llevo llevo llevó
+lloro lloro lloró
+localizo localizo localizó
+logro logro logró
+machaco machaco machacó
+maduro maduro maduró
+mancho mancho manchó
+mando mando mandó
+manejo manejo manejó
+manipulo manipulo manipuló
+marcho marcho marchó
+marco marco marcó
+masacro masacro masacró
+medito medito meditó
+mejoro mejoro mejoró
+memorizo memorizo memorizó
+menciono menciono mencionó
+meo meo meó
+mezclo mezclo mezcló
+miro miro miró
+modifico modifico modificó
+mojo mojo mojó
+molesto molesto molestó
+monto monto montó
+movilizo movilizo movilizó
+multiplico multiplico multiplicó
+murmuro murmuro murmuró
+nado nado nadó
+navego navego navegó
+necesito necesito necesitó
+nego nego negó
+negocio negocio negoció
+nevo nevo nevó
+nombro nombro nombró
+nomino nomino nominó
+noqueo noqueo noqueó
+notifico notifico notificó
+noto noto notó
+obligo obligo obligó
+observo observo observó
+oculto oculto ocultó
+ocupo ocupo ocupó
+odio odio odió
+olvido olvido olvidó
+opero opero operó
+opto opto optó
+ordeno ordeno ordenó
+organizo organizo organizó
+orino orino orinó
+oro oro oró
+otorgo otorgo otorgó
+pago pago pagó
+paralizo paralizo paralizó
+paro paro paró
+participo participo participó
+paseo paseo paseó
+paso paso pasó
+pateo pateo pateó
+pego pego pegó
+peleo peleo peleó
+pelo pelo peló
+penetro penetro penetró
+penso penso pensó
+perdono perdono perdonó
+perfecciono perfecciono perfeccionó
+perforo perforo perforó
+perjudico perjudico perjudicó
+perturbo perturbo perturbó
+pesco pesco pescó
+pico pico picó
+pillo pillo pilló
+pincho pincho pinchó
+pinto pinto pintó
+pirateo pirateo pirateó
+piso piso pisó
+pisoteo pisoteo pisoteó
+planeo planeo planeó
+planifico planifico planificó
+planteo planteo planteó
+planto planto plantó
+platico platico platicó
+poso poso posó
+practico practico practicó
+pregunto pregunto preguntó
+preocupo preocupo preocupó
+preparo preparo preparó
+presencio presencio presenció
+presento presento presentó
+preservo preservo preservó
+presiono presiono presionó
+privo privo privó
+probo probo probó
+proceso proceso procesó
+programo programo programó
+prolongo prolongo prolongó
+pronuncio pronuncio pronunció
+propago propago propagó
+proporciono proporciono proporcionó
+protesto protesto protestó
+provoco provoco provocó
+publico publico publicó
+quebranto quebranto quebrantó
+quebro quebro quebró
+quedo quedo quedó
+quejo quejo quejó
+quemo quemo quemó
+rajo rajo rajó
+rapto rapto raptó
+rasgo rasgo rasgó
+rastreo rastreo rastreó
+reacciono reacciono reaccionó
+realizo realizo realizó
+reanudo reanudo reanudó
+reboto reboto rebotó
+rechazo rechazo rechazó
+reclamo reclamo reclamó
+recluto recluto reclutó
+recobro recobro recobró
+recolecto recolecto recolectó
+recomendo recomendo recomendó
+recompenso recompenso recompensó
+recopilo recopilo recopiló
+recordo recordo recordó
+recorto recorto recortó
+recupero recupero recuperó
+redacto redacto redactó
+reemplazo reemplazo reemplazó
+reformo reformo reformó
+regalo regalo regaló
+registro registro registró
+rego rego regó
+regreso regreso regresó
+rehuso rehuso rehusó
+relaciono relaciono relacionó
+relleno relleno rellenó
+remato remato remató
+renovo renovo renovó
+rento rento rentó
+renuncio renuncio renunció
+reparo reparo reparó
+repaso repaso repasó
+reporto reporto reportó
+represento represento representó
+reprogramo reprogramo reprogramó
+resbalo resbalo resbaló
+rescato rescato rescató
+reservo reservo reservó
+respaldo respaldo respaldó
+respeto respeto respetó
+restauro restauro restauró
+resucito resucito resucitó
+resulto resulto resultó
+retiro retiro retiró
+reto reto retó
+retomo retomo retomó
+retorno retorno retornó
+retraso retraso retrasó
+revelo revelo reveló
+revento revento reventó
+reviso reviso revisó
+revoco revoco revocó
+rezo rezo rezó
+robo robo robó
+rodeo rodeo rodeó
+rodo rodo rodó
+saboteo saboteo saboteó
+saco saco sacó
+sacrifico sacrifico sacrificó
+salto salto saltó
+saludo saludo saludó
+salvo salvo salvó
+sangro sangro sangró
+sano sano sanó
+saqueo saqueo saqueó
+seco seco secó
+secuestro secuestro secuestró
+selecciono selecciono seleccionó
+sello sello selló
+sembro sembro sembró
+separo separo separó
+significo significo significó
+silbo silbo silbó
+simulo simulo simuló
+situo situo situó
+soborno soborno sobornó
+sobrepaso sobrepaso sobrepasó
+solicito solicito solicitó
+solto solto soltó
+soluciono soluciono solucionó
+soporto soporto soportó
+sospecho sospecho sospechó
+suavizo suavizo suavizó
+subestimo subestimo subestimó
+suicido suicido suicidó
+sujeto sujeto sujetó
+sumo sumo sumó
+supero supero superó
+suplico suplico suplicó
+susurro susurro susurró
+tallo tallo talló
+tapo tapo tapó
+tardo tardo tardó
+telefoneo telefoneo telefoneó
+termino termino terminó
+testifico testifico testificó
+tiro tiro tiró
+toco toco tocó
+tomo tomo tomó
+torturo torturo torturó
+trabajo trabajo trabajó
+trago trago tragó
+traiciono traiciono traicionó
+tranquilizo tranquilizo tranquilizó
+transformo transformo transformó
+transporto transporto transportó
+traslado traslado trasladó
+traspaso traspaso traspasó
+trato trato trató
+trepo trepo trepó
+triunfo triunfo triunfó
+tropezo tropezo tropezó
+tumbo tumbo tumbó
+ubico ubico ubicó
+uso uso usó
+utilizo utilizo utilizó
+vacilo vacilo vaciló
+vacio vacio vació
+vengo vengo vengó
+verifico verifico verificó
+viajo viajo viajó
+violo violo violó
+viro viro viró
+visito visito visitó
+volco volco volcó
+volo volo voló
+volteo volteo volteó
+vomito vomito vomitó
+voto voto votó
+zarpo zarpo zarpó
+"""
+
     private static let paradigmValidRaw = """
 abandono
 abandoné
