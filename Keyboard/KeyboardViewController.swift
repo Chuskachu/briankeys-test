@@ -4470,7 +4470,7 @@ class KeyboardViewController: UIInputViewController {
         var end: Int
     }
 
-    private enum P8Verdict { case fire(String), silent, defer }
+    private enum P8Verdict { case fire(String), silent, wait }
 
     /// The judge's window on one candidate.
     private struct P8Ctx {
@@ -4779,7 +4779,7 @@ class KeyboardViewController: UIInputViewController {
                 || c.prev1Surf == "él"
             if !licensed { return .silent }
         }
-        guard c.next1 != nil || c.terminated else { return .defer }
+        guard c.next1 != nil || c.terminated else { return .wait }
         // 49h blocks.
         let pv49h = p8Verbish(c.prev1)
             && !(c.prev1.map { ["ya", "no", "si", "como", "donde", "que"].contains($0) } ?? false)
@@ -4792,7 +4792,7 @@ class KeyboardViewController: UIInputViewController {
             if let n2 = c.next2 {
                 if BigramData.p8LocDe.contains(n2) { return .silent }
             } else if !c.terminated {
-                return .defer
+                return .wait
             }
         }
         switch nclass {
@@ -4804,17 +4804,17 @@ class KeyboardViewController: UIInputViewController {
             if g != "?" && g != dem { return .fire(accented) }
             if let n1 = c.next1, BigramData.p8AdjWords.contains(n1),
                (leftStrong || c.prev1 == nil), !prevVerb {
-                if c.next2 == nil && !c.terminated { return .defer }
+                if c.next2 == nil && !c.terminated { return .wait }
                 if ["END", "PREP", "ADV", "PART"].contains(n2class) {
                     return .fire(accented)
                 }
             }
             return .silent
         case "CONTENT":
-            if c.next2 == nil && !c.terminated { return .defer }
+            if c.next2 == nil && !c.terminated { return .wait }
             return (n2class != "NOUN" && !prevVerb) ? .fire(accented) : .silent
         case "PART":
-            if c.next2 == nil && !c.terminated { return .defer }
+            if c.next2 == nil && !c.terminated { return .wait }
             return (n2class != "VERB" && n2class != "GER") ? .fire(accented) : .silent
         case "ADV":
             return (c.next1.map { !BigramData.p8TimeNouns.contains($0) } ?? false)
@@ -4831,7 +4831,7 @@ class KeyboardViewController: UIInputViewController {
                 || c.next1Surf == "él" {
                 return .fire(accented)
             }
-            if c.next2 == nil && !c.terminated { return .defer }
+            if c.next2 == nil && !c.terminated { return .wait }
             return n2class == "GER" ? .fire(accented) : .silent
         case "END":
             if fw == "este" { return .silent }
@@ -4874,15 +4874,15 @@ class KeyboardViewController: UIInputViewController {
         if c.openQ {
             let v = p8A1(c, needTerm: false, accented: accented)
             if case .fire = v { return v }
-            if case .defer = v { deferred = true }
+            if case .wait = v { deferred = true }
         }
         let v2 = p8A2b(c, accented: accented)
         if case .fire = v2 { return v2 }
-        if case .defer = v2 { deferred = true }
+        if case .wait = v2 { deferred = true }
         let v3 = p8A2(c, accented: accented)
         if case .fire = v3 { return v3 }
-        if case .defer = v3 { deferred = true }
-        return deferred ? .defer : .silent
+        if case .wait = v3 { deferred = true }
+        return deferred ? .wait : .silent
     }
 
     /// A1 — the clause-initial frame (retro-? with
@@ -4906,14 +4906,14 @@ class KeyboardViewController: UIInputViewController {
         if fw == "que" || fw == "cuando" {
             switch p8SubjScan(c) {
             case .some(true): return .silent
-            case .none: return .defer
+            case .none: return .wait
             case .some(false): break
             }
         }
         if fw == "que" && c.next1 == "si" {
             switch p8SiVerbish(c) {
             case .some(true): return .silent
-            case .none: return .defer
+            case .none: return .wait
             case .some(false): break
             }
         }
@@ -4921,7 +4921,7 @@ class KeyboardViewController: UIInputViewController {
         let n2class = p8Class2(c.next2)
         if fw == "que" && nclass == "DET" && n2class == "NOUN" {
             if p8Capitalised(c.next2Surf) { return .silent }
-            guard let v = c.next3 else { return c.terminated ? .silent : .defer }
+            guard let v = c.next3 else { return c.terminated ? .silent : .wait }
             if p8ClassPlain(v) == "PART" { return .silent }
             guard let r = p8ObjRate(v) else { return .silent }
             if r < 300 { return .silent }
@@ -4932,21 +4932,21 @@ class KeyboardViewController: UIInputViewController {
                     let cl = p8ClassPlain(v)
                     if cl == "VERB" || cl == "GER" { return .silent }
                 } else if !c.terminated {
-                    return .defer
+                    return .wait
                 }
             }
-            if !c.terminated { return .defer }
+            if !c.terminated { return .wait }
             if p8LaterFiniteVerb(c) { return .silent }
         }
         if fw == "cuanto" && c.prev1 == "en" {
             switch p8SubjScan(c) {
             case .some(true): return .silent
-            case .none: return .defer
+            case .none: return .wait
             case .some(false): break
             }
         }
         if fw == "como" {
-            if c.next1 == nil && !c.terminated { return .defer }
+            if c.next1 == nil && !c.terminated { return .wait }
             if nclass == "PREP" { return .silent }
             if p8Capitalised(c.next1Surf) { return .silent }
         }
@@ -4961,7 +4961,7 @@ class KeyboardViewController: UIInputViewController {
         guard p8AskPrev(c) else { return .silent }
         if fw == "que" {
             guard let n1 = c.next1 else {
-                return c.terminated ? .fire(accented) : .defer
+                return c.terminated ? .fire(accented) : .wait
             }
             switch p8Class1(n1) {
             case "PART":
@@ -4974,7 +4974,7 @@ class KeyboardViewController: UIInputViewController {
                 if BigramData.p8Copula.contains(n1) { return .silent }
                 guard let r = p8ObjRate(n1) else { return .silent }
                 if c.next2 == nil {
-                    return c.terminated ? (r >= 150 ? .fire(accented) : .silent) : .defer
+                    return c.terminated ? (r >= 150 ? .fire(accented) : .silent) : .wait
                 }
                 return (r >= 300 && ["PREP", "ADV", "PRON"].contains(p8Class2(c.next2)))
                     ? .fire(accented) : .silent
@@ -4985,7 +4985,7 @@ class KeyboardViewController: UIInputViewController {
         if fw == "como" {
             if p8Capitalised(c.next1Surf) { return .silent }
             guard c.next1 != nil else {
-                return c.terminated ? .fire(accented) : .defer
+                return c.terminated ? .fire(accented) : .wait
             }
             return ["VERB", "GER", "PRON", "END", "CONTENT"].contains(p8Class1(c.next1))
                 ? .fire(accented) : .silent
@@ -4999,7 +4999,7 @@ class KeyboardViewController: UIInputViewController {
         guard c.fw == "que" && c.prev1 == "por" else { return .silent }
         switch p8SubjScan(c) {
         case .some(true): return .silent
-        case .none: return .defer
+        case .none: return .wait
         case .some(false): break
         }
         if (c.prev2.map { BigramData.p8AskPrev.contains($0) } ?? false)
@@ -5104,7 +5104,7 @@ class KeyboardViewController: UIInputViewController {
             let verdict = p8Decide(i, tokens: tokens, clauseStart: clauseStarts,
                                    openQ: openQs, term: term, terminated: term != nil)
             switch verdict {
-            case .defer:
+            case .wait:
                 return nil
             case .silent:
                 continue
@@ -5147,7 +5147,7 @@ class KeyboardViewController: UIInputViewController {
             let verdict = p8Decide(i, tokens: tokens, clauseStart: clauseStarts,
                                    openQ: openQs, term: closing, terminated: true)
             switch verdict {
-            case .defer:
+            case .wait:
                 return false
             case .silent:
                 continue
