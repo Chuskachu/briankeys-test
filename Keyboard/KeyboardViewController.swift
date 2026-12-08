@@ -186,8 +186,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.72i"
-    private let versionMarker = "MyKeys v0.72i Apos"
+    private let appVersionShort = "v0.73i"
+    private let versionMarker = "MyKeys v0.73i Idiomas"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -2023,33 +2023,71 @@ class KeyboardViewController: UIInputViewController {
     /// candidate-stage words.
     private func edVerdict(for w: String, folded fw: String)
         -> (fix: String?, refusal: FixRefusal, channel: FixChannel?, winnerFold: String?) {
-        // v0.57i: entries carry the lab's rank tag in
-        // boolean form — dict = the entry came from the
-        // frequency lists (it HAS a rank); seeds, My Words
-        // and learned words have no rank, and the
-        // twin-path test below reads exactly that
-        // distinction, as the lab's _twin_path does.
-        var scored: [(word: String, score: Double, dict: Bool)] = []
-        func consider(_ surface: String, _ base: Double, dict: Bool) {
+        // v0.73i (Corrector Lab Phase 9, LABLOG entry
+        // #46): the LANGUAGE-CONDITIONED ED field
+        // (package F-J: AB20nr+S2+V1). When the
+        // sentence-language vote is decisive (W3D2 —
+        // edDominantLang below), the field is judged
+        // in the sentence's language: dominant-
+        // language substitution candidates are
+        // admitted from the full 100k list (A), the
+        // field is scored domprimary — a fold with a
+        // dominant entry keeps only that entry, an
+        // other-only fold is taxed 20 (B) — an
+        // A-admitted deep substitution may win but
+        // may not brake a shallow winner from the
+        // runner-up seat (nr), a fire the shipped
+        // field refused must clear its required
+        // margin +2.0 (S2), and a dictionary winner
+        // belonging solely to the other language is
+        // vetoed to silence (V1, the v1 belonging
+        // test shortCandLang already carries). An
+        // undecided vote — and every single-language
+        // mode — runs the shipped field unchanged.
+        // The lab's gate: wrongs rise on none of the
+        // six corpora (2,102R/244W vs base
+        // 2,077R/258W); tikde fires tilde in its
+        // Spanish frame, moscos falls silent instead
+        // of firing moscow, scheduke still fires
+        // schedule. Entries therefore carry the
+        // lab's tags (lang, rank, kind); seeds, My
+        // Words and learned words carry lang=nil and
+        // pass through the conditioning untouched.
+        enum EDKind { case omission, insertion, transposition, substitution }
+        struct EDEntry {
+            var word: String
+            var score: Double
+            var lang: String?
+            var rank: Int?
+            var kind: EDKind
+            var dict: Bool { lang != nil }
+        }
+        var scored: [EDEntry] = []
+        func consider(_ surface: String, _ base: Double, lang: String?, rank: Int?) {
             let cf = fold(surface)
             guard cf != fw, !(cf.hasPrefix(fw) && cf.count > fw.count + 1),
                   let cost = editCostOne(fw, cf) else { return }
-            scored.append((surface, base - cost, dict))
+            let kind: EDKind = cf.count > fw.count ? .omission
+                : cf.count < fw.count ? .insertion
+                : isTransposition(fw, cf) ? .transposition
+                : .substitution
+            scored.append(EDEntry(word: surface, score: base - cost,
+                                  lang: lang, rank: rank, kind: kind))
         }
-        for seed in seedWords { consider(seed, 95, dict: false) }
-        for p in personal { consider(p, 90, dict: false) }
+        for seed in seedWords { consider(seed, 95, lang: nil, rank: nil) }
+        for p in personal { consider(p, 90, lang: nil, rank: nil) }
         for (surface, count) in learned {
             let sf = fold(surface)
             let backed = foldedESSet.contains(sf) || foldedENSet.contains(sf)
             guard backed || count >= 5 else { continue }
-            consider(surface, 55 + min(25, Double(2 * count)), dict: false)
+            consider(surface, 55 + min(25, Double(2 * count)), lang: nil, rank: nil)
         }
-        let lists: [[String]] = lang == "en" ? [WordLists.en]
-            : lang == "bi" ? [WordLists.es, WordLists.en]
-            : [WordLists.es]
-        for list in lists {
+        let lists: [([String], String)] = lang == "en" ? [(WordLists.en, "en")]
+            : lang == "bi" ? [(WordLists.es, "es"), (WordLists.en, "en")]
+            : [(WordLists.es, "es")]
+        for (list, tag) in lists {
             for (rank, word) in list.prefix(6000).enumerated() {
-                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), dict: true)
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), lang: tag, rank: rank)
             }
             // v0.44i (Corrector Lab Phase 1): OMISSION fixes —
             // the word he meant carries exactly one letter he
@@ -2061,7 +2099,7 @@ class KeyboardViewController: UIInputViewController {
             // in the top-6000 loop above.
             for (rank, word) in list.enumerated() where rank >= 6000 {
                 guard word.count == fw.count + 1 else { continue }
-                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), dict: true)
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), lang: tag, rank: rank)
             }
             // v0.49i (Corrector Lab Phase 4, LABLOG entry
             // #15): SUBSTITUTION fixes — the candidate
@@ -2090,7 +2128,7 @@ class KeyboardViewController: UIInputViewController {
                     if diffs > 1 { break }
                 }
                 guard diffs == 1 else { continue }
-                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), dict: true)
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), lang: tag, rank: rank)
             }
             // v0.64i (Corrector Lab entry #27, the ins30
             // lever — adopted by Muse under Brian's
@@ -2112,55 +2150,108 @@ class KeyboardViewController: UIInputViewController {
             // one edit away, at the shipped 7.2 price.
             for (rank, word) in list.enumerated() where rank >= 6000 && rank < 30000 {
                 guard word.count == fw.count - 1 else { continue }
-                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), dict: true)
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(list.count)), lang: tag, rank: rank)
             }
         }
-        guard let best = scored.max(by: { $0.score < $1.score }) else { return (nil, .noCandidate, nil, nil) }
-        let bestFold = fold(best.word)
-        let runnerUpEntry = scored.filter { fold($0.word) != bestFold }.max(by: { $0.score < $1.score })
-        let runnerUp = runnerUpEntry?.score ?? -1000
-        // v0.44i (Corrector Lab Phase 1): a winning OMISSION
-        // fix (the winner has one letter more than he typed)
-        // only needs to win by 4 — the old flat 6 was the
-        // biggest single brake on dropped-letter fixes. Every
-        // other kind of fix still needs 6.
-        // v0.66i (Corrector Lab Phase 8, LABLOG entry #34):
-        // a winning TRANSPOSITION fix (two adjacent letters
-        // crossed — teines for tienes, pcoo for poco) also
-        // only needs 4. The lab swept this bar both ways:
-        // raising it bought nothing (the deep crossed
-        // wrongs are other kinds' winners, unreachable from
-        // the winner's seat), and lowering it is clean to
-        // exactly 4.0 — std +8 right / +0 wrong on the
-        // instrument reading, deep byte-identical, cases
-        // and guards flat; at 3.0 a single instrument
-        // wrong (senadro) appears, so 4.0 is the last
-        // clean point. The kind bar replaces the 6.0 base
-        // here; the same-stem relief below then applies
-        // exactly as shipped, so the effective requirement
-        // is the lower of the two, never higher than
-        // either alone.
-        let omissionWin = bestFold.count == fw.count + 1
-        let transpositionWin = isTransposition(fw, bestFold)
-        var needed = (omissionWin || transpositionWin) ? 4.0 : 6.0
-        // v0.53i (Corrector Lab Phase 4, LABLOG entry #18;
-        // Brian's ruling 2026-12-05: "the sister form beats
-        // the typo"): the SAME-STEM margin rule. When the
-        // winner and the best different-fold runner-up share
-        // a stem — a longest common prefix of the two folded
-        // forms of 4+ letters, habiendo/habido share "habi"
-        // — he almost surely meant SOME form of that verb,
-        // and the frequency-ranked form is the best guess, so
-        // the required margin drops to 2 (1.5 for an omission
-        // winner). The lab priced this row exactly before it
-        // shipped: +35 right / +16 wrong-FORM across both
-        // corpora, and wrong-OTHER zero at every swept row —
-        // the rule never reaches outside the verb family.
-        // Rivals that do NOT share a stem keep the shipped
-        // margins above, untouched.
-        if let ru = runnerUpEntry, sharedPrefixLength(bestFold, fold(ru.word)) >= 4 {
-            needed = omissionWin ? 1.5 : 2.0
+        // The judgement, shared by the shipped field
+        // (the S2 surcharge reads its verdict) and the
+        // conditioned field: winner, runner-up seat,
+        // the kind margin and the same-stem relief,
+        // exactly as shipped — plus, under a decisive
+        // vote, the nr seat rule (an A-admitted deep
+        // substitution may win, but may not brake a
+        // shallow winner: the deep rivals A admits
+        // crowd shallow winners' margins, and the
+        // seat rule is what the lab priced against
+        // that crowding).
+        struct EDJudgement {
+            var winner: EDEntry
+            var runnerUp: EDEntry?
+            var gap: Double
+            var neededBase: Double
+            var needed: Double
+            var marginFires: Bool { gap >= needed }
         }
+        func judgeField(_ field: [EDEntry], dom: String?) -> EDJudgement? {
+            guard let winner = field.max(by: { $0.score < $1.score }) else { return nil }
+            let winnerFold = fold(winner.word)
+            let winnerShallow = winner.rank == nil || winner.rank! < 30000
+            let runnerUp = field.filter {
+                fold($0.word) != winnerFold
+                    && !(dom != nil && winnerShallow && $0.dict
+                         && $0.kind == .substitution
+                         && ($0.rank ?? 0) >= 30000 && $0.lang == dom)
+            }.max(by: { $0.score < $1.score })
+            // v0.44i (Corrector Lab Phase 1): a winning
+            // OMISSION fix only needs to win by 4; every
+            // other kind needs 6. v0.66i (LABLOG entry
+            // #34): a winning TRANSPOSITION fix also
+            // clears 4.0 — the last clean point of the
+            // lab's sweep.
+            let neededBase = (winner.kind == .omission
+                              || winner.kind == .transposition) ? 4.0 : 6.0
+            var needed = neededBase
+            // v0.53i (Corrector Lab Phase 4, LABLOG
+            // entry #18; Brian's ruling: "the sister
+            // form beats the typo"): the SAME-STEM
+            // margin rule — winner and runner-up
+            // sharing a folded prefix of 4+ letters
+            // drop the required margin to 2 (1.5 for
+            // an omission winner).
+            if let ru = runnerUp, sharedPrefixLength(winnerFold, fold(ru.word)) >= 4 {
+                needed = winner.kind == .omission ? 1.5 : 2.0
+            }
+            return EDJudgement(winner: winner, runnerUp: runnerUp,
+                               gap: winner.score - (runnerUp?.score ?? -1000),
+                               neededBase: neededBase, needed: needed)
+        }
+        // v0.73i: the decisive vote, the A admission
+        // and the B transform. The shipped margin
+        // verdict is read BEFORE conditioning — the
+        // S2 surcharge below compares against it.
+        let dom: String? = lang == "bi" ? edDominantLang(before: w) : nil
+        var shippedFires = false
+        if let dom {
+            shippedFires = judgeField(scored, dom: nil)?.marginFires ?? false
+            // (A) dominant-language substitution
+            // candidates from the full list: the same
+            // one-difference shape test the 6,000–30,000
+            // band runs, over the deep band only, and
+            // through the same consider guard.
+            let domList = dom == "es" ? WordLists.es : WordLists.en
+            for (rank, word) in domList.enumerated() where rank >= 30000 {
+                guard word.count == fw.count else { continue }
+                let cf = fold(word)
+                guard cf.count == fw.count else { continue }
+                var diffs = 0
+                for (a, b) in zip(fw, cf) where a != b {
+                    diffs += 1
+                    if diffs > 1 { break }
+                }
+                guard diffs == 1 else { continue }
+                consider(word, 40.0 * (1.0 - Double(rank) / Double(domList.count)), lang: dom, rank: rank)
+            }
+            // (B) domprimary scoring: a fold holding a
+            // dominant entry survives only in that
+            // entry; an other-only fold keeps its entry
+            // as a brake, taxed 20 — finite taxation,
+            // never exile (the #28–#30 lesson: exiled
+            // entries were load-bearing witnesses).
+            let domFolds = Set(scored.filter { $0.lang == dom }.map { fold($0.word) })
+            scored = scored.compactMap { e in
+                guard let l = e.lang else { return e }
+                if domFolds.contains(fold(e.word)) {
+                    return l == dom ? e : nil
+                }
+                var taxed = e
+                taxed.score -= 20.0
+                return taxed
+            }
+        }
+        guard let j = judgeField(scored, dom: dom) else { return (nil, .noCandidate, nil, nil) }
+        let best = j.winner
+        let bestFold = fold(best.word)
+        let runnerUpEntry = j.runnerUp
         // v0.57i (Corrector Lab Phase 6, LABLOG entries
         // #23-#24): the TWIN-PATH rule — sugrio's rule.
         // When the top two are separated by less than 3
@@ -2194,9 +2285,16 @@ class KeyboardViewController: UIInputViewController {
         // this exact shape — gap under 3, one twin seat,
         // one plain seat — nothing here moves: the margin
         // verdict, stem rule included, stands as shipped.
+        // v0.73i (LABLOG entry #46): under a decisive
+        // vote the arbitration reads the CONDITIONED
+        // top-2 — the same seats the margin verdict
+        // below judges (the lab audited the twin
+        // domain on the conditioned field: sugrio's
+        // shape [sufrió, sugirió] stands, margin
+        // silent, the fit deciding).
         if let ru = runnerUpEntry, best.score - ru.score < 3.0 {
-            let bestTwin = twinPathEntry(best, typedFold: fw)
-            let ruTwin = twinPathEntry(ru, typedFold: fw)
+            let bestTwin = twinPathEntry((word: best.word, score: best.score, dict: best.dict), typedFold: fw)
+            let ruTwin = twinPathEntry((word: ru.word, score: ru.score, dict: ru.dict), typedFold: fw)
             if bestTwin != ruTwin {
                 let twin = bestTwin ? best : ru
                 let plain = bestTwin ? ru : best
@@ -2231,7 +2329,31 @@ class KeyboardViewController: UIInputViewController {
                 // shipped margin verdict below stands.
             }
         }
-        guard best.score - runnerUp >= needed else { return (nil, .margin, nil, bestFold) }
+        guard j.marginFires else { return (nil, .margin, nil, bestFold) }
+        if let dom {
+            // (S2) the conditioned-release surcharge: a
+            // fire the shipped field refused must clear
+            // its required margin +2.0 on the
+            // conditioned gap — the tax releases real
+            // fixes and accent-form wrongs together
+            // (dnde→dónde for donde), and the surcharge
+            // is what the lab priced against exactly
+            // those releases.
+            if !shippedFires && j.gap < j.neededBase + 2.0 {
+                return (nil, .margin, nil, bestFold)
+            }
+            // (V1) the winner veto: a dictionary winner
+            // assigned solely to the other language by
+            // the v1 belonging test is refused to
+            // silence — the runner-up is never crowned
+            // in its place.
+            if best.dict {
+                let other = dom == "es" ? "en" : "es"
+                if shortCandLang(bestFold) == Set([other]) {
+                    return (nil, .margin, nil, bestFold)
+                }
+            }
+        }
         var fixed = best.word
         // Keep his capitalisation.
         if let first = w.first, first.isUppercase {
@@ -4415,6 +4537,37 @@ class KeyboardViewController: UIInputViewController {
     /// sentence offers nothing, the previous word alone
     /// votes. nil on a tie or no votes — the guard then
     /// cannot fire.
+    /// v0.73i (Corrector Lab Phase 9, LABLOG entry
+    /// #46): the ED stage's floored sentence-language
+    /// vote (W3D2). The same tokenisation and rank
+    /// vote as pairDominantLang — current-sentence
+    /// tokens (reset at .?!, ¿ skipped), each voting
+    /// for the list where its fold ranks better,
+    /// ties abstaining — but floored: the winning
+    /// side needs at least 3 votes and a lead of at
+    /// least 2 before the ED field conditions on
+    /// it, and there is NO previous-word fallback (a
+    /// single vote must not decide). The lab's
+    /// diary study: W3D2 decides 76.6% of ED
+    /// positions, 350 of 351 decisive votes right;
+    /// undecided positions keep the shipped field.
+    private func edDominantLang(before w: String) -> String? {
+        var words: [String] = []
+        for t in contextMarkedTokens(before: w) {
+            if t == "." || t == "?" || t == "!" { words = [] }
+            else if t != "¿" { words.append(t) }
+        }
+        var es = 0, en = 0
+        for t in words {
+            let rES = pairRankES[t] ?? Int.max
+            let rEN = pairRankEN[t] ?? Int.max
+            if rES < rEN { es += 1 } else if rEN < rES { en += 1 }
+        }
+        if es >= 3 && es - en >= 2 { return "es" }
+        if en >= 3 && en - es >= 2 { return "en" }
+        return nil
+    }
+
     private func pairDominantLang(before w: String, prev: String?) -> String? {
         var words: [String] = []
         for t in contextMarkedTokens(before: w) {
