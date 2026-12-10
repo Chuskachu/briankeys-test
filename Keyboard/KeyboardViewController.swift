@@ -186,8 +186,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.77i"
-    private let versionMarker = "MyKeys v0.77i Coherencia"
+    private let appVersionShort = "v0.78i"
+    private let versionMarker = "MyKeys v0.78i Tildes"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -1886,6 +1886,23 @@ class KeyboardViewController: UIInputViewController {
                     }
                     retroFired = true
                 }
+                // v0.78i (LABLOG entry #54): pattern
+                // 11's retro takes the seat after
+                // pattern 9 — grammar before the
+                // lock-yield/TF-early retros, one
+                // retro fire per completion.
+                if !retroFired, let retro11 = pattern11Retro(typed: w, punct: punct) {
+                    retroDiary = (typed: retro11.diaryTyped, final: retro11.diaryFinal)
+                    pendingUndo = (original: retro11.original,
+                                   corrected: retro11.corrected)
+                    pendingUndoForms = nil
+                    pendingPairKey = nil
+                    pendingPatternFrame = retro11.frameKey
+                    if retro11.prevIsCandidate {
+                        lastCompletedWord = retro11.diaryFinal
+                    }
+                    retroFired = true
+                }
                 if !retroFired, let ly = lockYieldRetro(typed: w, punct: punct) {
                     diaryRetroLine(typed: ly.diaryTyped, final: ly.diaryFinal,
                                    kind: .fix(.ed))
@@ -1934,10 +1951,12 @@ class KeyboardViewController: UIInputViewController {
                     // the same way.
                     let patternFrame = judged.channel == .pt
                         ? (p8StashedFrameKey ?? p9StashedFrameKey
+                           ?? p11StashedFrameKey
                            ?? (contextFoldedTokens(before: w).last ?? "") + "\u{1}" + fold(w))
                         : nil
                     p8StashedFrameKey = nil
                     p9StashedFrameKey = nil
+                    p11StashedFrameKey = nil
                     replaceCurrentWord(with: fixed)
                     final = fixed
                     diaryKind = .fix(judged.channel ?? .ed)
@@ -4379,7 +4398,14 @@ class KeyboardViewController: UIInputViewController {
         // forward road — porque/porqué decidable
         // at their own completion.
         if let r = pattern9Forward(prev: prev, typed: w, punct: punct) { return r }
+        // v0.78i (LABLOG entry #54): pattern 11's
+        // forward road — ES-03 diacritics decidable
+        // at their own completion.
+        if let r = pattern11Forward(prev: prev, typed: w, punct: punct) { return r }
         if let r = patternDeterminerTwin(prev: prev, typed: w) { return r }
+        // v0.78i (LABLOG entry #54): the cayó clitic
+        // frame — twinClass's seat with clitic prevs.
+        if let r = patternCliticTwin(prev: prev, typed: w) { return r }
         if let r = patternDeterminerGender(prev: prev, typed: w) { return r }
         if let r = patternDeterminerPOS(prev: prev, typed: w) { return r }
         // v0.72i (LABLOG entry #43): pattern 7, the EN
@@ -4756,6 +4782,28 @@ class KeyboardViewController: UIInputViewController {
         return twin
     }
 
+    /// v0.78i (LABLOG entry #54, item 3): the
+    /// cayó clitic frame — the five irregular-1sg
+    /// folds (cayo, oyo, sento, mostro, cerro)
+    /// whose plain form has no verb reading at
+    /// all (caigo/oigo/siento/muestro/cierro), so
+    /// after a clitic prev only the preterite
+    /// stands: "se me cayo" -> "se me cayó". The
+    /// other 21 priced folds keep real 1sg
+    /// presents and stay silent (pattern 6's
+    /// Shape B owns their preterite readings).
+    /// Same gates as the determiner twin: plain
+    /// lowercase surface, My Words untouchable.
+    private func patternCliticTwin(prev: [String], typed w: String) -> String? {
+        let fw = fold(w)
+        if personal.contains(where: { fold($0) == fw }) { return nil }
+        guard w == w.lowercased(), fw == w else { return nil }
+        guard let acc = BigramData.p11CliticFolds[fw] else { return nil }
+        guard let last = prev.last,
+              BigramData.p11CliticPrevs.contains(last) else { return nil }
+        return acc
+    }
+
     /// PATTERN 5 — determiner-gender arbitration
     /// (Corrector Lab Phase 9, LABLOG entry #39;
     /// experiments39d's pattern5 at its STRICT reading).
@@ -4806,13 +4854,15 @@ class KeyboardViewController: UIInputViewController {
     ///        a determiner matching its accented
     ///        sibling-as-noun can only be the noun:
     ///        "el publico" -> "el público" (129 forms).
-    ///   REV  the accented sibling straight after an
-    ///        unambiguous subject pronoun can only be
-    ///        the verb: "yo público" -> "yo publico"
-    ///        (403 forms, 403/403 on both frame
-    ///        directions). Folded "el"/"tu" are NOT
-    ///        pronouns here — the article/possessive
-    ///        readings dominate.
+    ///   REV  the accented sibling straight after
+    ///        "yo" can only be the verb: "yo público"
+    ///        -> "yo publico". Entry #54's repair
+    ///        (v0.78i) cut REV to 30 attestation-
+    ///        priced yo-keys: the shipped 403-key
+    ///        pronoun gate stripped attested-correct
+    ///        forms after ella/usted/... ("ella
+    ///        empezó"), and é-keys' plains are
+    ///        subjunctives, not 1sg presents.
     /// Patterns may swap valid surfaces under frames;
     /// TF's guards do not bind this stage. My Words
     /// are untouchable, as in every pattern (and
@@ -4827,7 +4877,12 @@ class KeyboardViewController: UIInputViewController {
            e.number == gn.n {
             return e.sibling
         }
-        if BigramData.pattern5bPronouns.contains(last),
+        // v0.78i (LABLOG entry #54): REV is gated
+        // to prev == "yo" — the shipped pronoun
+        // gate stripped attested-correct forms
+        // ("ella empezó"); only the 30 priced
+        // yo-keys remain.
+        if last == "yo",
            let plain = BigramData.pattern5bRev[w] {
             return plain
         }
@@ -6426,6 +6481,1398 @@ class KeyboardViewController: UIInputViewController {
         return nil
     }
 
+    // MARK: - v0.78i: pattern 11 (ES-03 diacritics)
+
+    /// v0.78i (LABLOG entry #54): pattern 11, the
+    /// ES-03 diacritic monosyllables — tu/el/mi/si/
+    /// te/de/mas/aun judged by experiments54b11's
+    /// fire functions ported road for road over
+    /// the pattern-8 sentence tokens, plus the two
+    /// diary guards priced in #54 (G-el, G-de).
+    /// The bench judges read a whole sentence; on
+    /// device the verdict settles only when every
+    /// lookahead the judge actually read is real
+    /// (the ctx records missing reads) or the
+    /// sentence stands terminated — until then the
+    /// retro re-judges at each completion.
+    private final class P11Ctx {
+        var tokens: [P8Token]
+        var idx: Int
+        var clauseStart: Int
+        var term: String
+        var prevTerm: String
+        var terminated: Bool
+        var commaAfterSet: Set<Int>
+        var commaBeforeSet: Set<Int>
+        var commaAt: [Int]
+        var punctComma: Bool
+        var readMissing = false
+        var readProvisional = false
+
+        init(tokens: [P8Token], idx: Int, clauseStart: Int,
+             term: String, prevTerm: String, terminated: Bool,
+             commaAfterSet: Set<Int>, commaBeforeSet: Set<Int>,
+             commaAt: [Int], punctComma: Bool) {
+            self.tokens = tokens
+            self.idx = idx
+            self.clauseStart = clauseStart
+            self.term = term
+            self.prevTerm = prevTerm
+            self.terminated = terminated
+            self.commaAfterSet = commaAfterSet
+            self.commaBeforeSet = commaBeforeSet
+            self.commaAt = commaAt
+            self.punctComma = punctComma
+        }
+
+        var fw: String { tokens[idx].fold }
+        var clauseIdx: Int { idx - clauseStart }
+        var nWords: Int { tokens.count }
+        var p1: String? { idx > 0 ? tokens[idx - 1].fold : nil }
+        var p1Surf: String? { idx > 0 ? tokens[idx - 1].surf.lowercased() : nil }
+        var p2: String? { idx > 1 ? tokens[idx - 2].fold : nil }
+        var p3: String? { idx > 2 ? tokens[idx - 3].fold : nil }
+        var prevs6: [String] { tokens[max(0, idx - 10)..<idx].map { $0.fold } }
+
+        func next(_ k: Int) -> String? {
+            if idx + k >= tokens.count {
+                readMissing = true
+                return nil
+            }
+            return tokens[idx + k].fold
+        }
+        var n1: String? { next(1) }
+        var n2: String? { next(2) }
+        var n3: String? { next(3) }
+        var n4: String? { next(4) }
+        var n1Surf: String? {
+            if idx + 1 >= tokens.count {
+                readMissing = true
+                return nil
+            }
+            return tokens[idx + 1].surf.lowercased()
+        }
+        var commaAfter: Bool { commaAfterSet.contains(idx) || punctComma }
+        var commaBefore: Bool { commaBeforeSet.contains(idx) }
+        var laterComma: Bool {
+            let v = commaAt.contains(where: { $0 > idx })
+            if !v && !terminated { readProvisional = true }
+            return v
+        }
+        var termStr: String {
+            if term == "none" && !terminated { readProvisional = true }
+            return term
+        }
+        var settled: Bool { terminated || (!readMissing && !readProvisional) }
+    }
+
+    /// The pattern-11 sentence view: pattern 8's
+    /// tokens and clause starts, plus the bench's
+    /// comma evidence and previous terminator read
+    /// off the gaps between tokens.
+    private func p11Info(_ ctx: String)
+        -> (tokens: [P8Token], clauseStarts: [Int],
+            commaAfter: Set<Int>, commaBefore: Set<Int>,
+            commaAt: [Int], prevTerm: String) {
+        let (tokens, clauseStarts, _) = p8Sentence(ctx)
+        let chars = Array(ctx)
+        var commaAfter: Set<Int> = []
+        var commaBefore: Set<Int> = []
+        var commaAt: [Int] = []
+        for i in tokens.indices {
+            let gapStart = tokens[i].end
+            let gapEnd = i + 1 < tokens.count ? tokens[i + 1].start : chars.count
+            if gapStart < gapEnd && chars[gapStart..<gapEnd].contains(",") {
+                commaAfter.insert(i)
+                commaAt.append(i)
+            }
+            let beforeStart = i > 0 ? tokens[i - 1].end : 0
+            if beforeStart < tokens[i].start {
+                let gap = chars[beforeStart..<tokens[i].start]
+                if let lastNonSpace = gap.last(where: { $0 != " " }),
+                   lastNonSpace == "," {
+                    commaBefore.insert(i)
+                }
+            }
+        }
+        var prevTerm = "none"
+        if let first = tokens.first {
+            var j = first.start - 1
+            while j >= 0 && (chars[j] == " " || chars[j] == "¿" || chars[j] == "¡") {
+                j -= 1
+            }
+            if j >= 0 && ".?!…".contains(chars[j]) {
+                prevTerm = String(chars[j])
+            }
+        }
+        return (tokens, clauseStarts, commaAfter, commaBefore, commaAt, prevTerm)
+    }
+
+    private func p11FrameKey(fw: String, prev1: String?, nclass: String) -> String {
+        "p11\u{1}" + fw + "\u{1}" + (prev1 ?? "") + "\u{1}" + nclass
+    }
+
+    private func p11Blocked(fw: String, prev1: String?, nextClass: String?) -> Bool {
+        if patternBlacklist.contains((prev1 ?? "") + "\u{1}" + fw) { return true }
+        let prefix = "p11\u{1}" + fw + "\u{1}" + (prev1 ?? "") + "\u{1}"
+        if let nc = nextClass {
+            return patternBlacklist.contains(prefix + nc)
+                || patternBlacklist.contains(prefix + "NEXT")
+        }
+        return patternBlacklist.contains(where: { $0.hasPrefix(prefix) })
+    }
+
+    private func p11Nounlike(_ f: String?) -> Bool {
+        guard let f else { return false }
+        return BigramData.p8NounStrong.contains(f)
+            || BigramData.p8Nounlike.contains(f)
+    }
+
+    private func p11Nounish(_ f: String?) -> Bool {
+        guard let f else { return false }
+        return BigramData.p11Nounish.contains(f)
+    }
+
+    private func p11NounishS(_ f: String?) -> Bool {
+        guard let f else { return false }
+        return BigramData.p11NounishStrict.contains(f)
+    }
+
+    private func p11FiniteClean(_ f: String) -> Bool {
+        BigramData.p8Finite.contains(f) && foldedESSet.contains(f)
+            && f.count >= 4
+    }
+
+    private func p11PartEnd(_ f: String) -> Bool {
+        ["ado", "ada", "ados", "adas", "ido", "ida",
+         "idos", "idas", "cho", "cha", "chos", "chas"]
+            .contains(where: { f.hasSuffix($0) })
+    }
+
+    private func p11StemVariants(_ stem: String) -> [String] {
+        var out: [String] = []
+        if let r = stem.range(of: "ue", options: .backwards) {
+            out.append(String(stem[..<r.lowerBound]) + "o" + String(stem[r.upperBound...]))
+        }
+        if let r = stem.range(of: "ie", options: .backwards) {
+            out.append(String(stem[..<r.lowerBound]) + "e" + String(stem[r.upperBound...]))
+        }
+        if let r = stem.range(of: "i", options: .backwards) {
+            out.append(String(stem[..<r.lowerBound]) + "e" + String(stem[r.upperBound...]))
+        }
+        return out
+    }
+
+    private func p11Verbish(_ f: String?, allowInf: Bool = true) -> Bool {
+        guard let f else { return false }
+        if BigramData.p11EstarFolds.contains(f)
+            || BigramData.p8Copula.contains(f) {
+            return true
+        }
+        if BigramData.p11Func.contains(f) { return false }
+        if p11NounishS(f) { return false }
+        if BigramData.p11Irreg.contains(f) { return true }
+        if p11FiniteClean(f) || BigramData.p8Subj2.contains(f)
+            || p8IsGer(f) {
+            return true
+        }
+        if allowInf && BigramData.p8Inf.contains(f) { return true }
+        if BigramData.p11ParaForms.contains(f) && !p11PartEnd(f) {
+            return true
+        }
+        for c in ["me", "te", "se", "le", "les", "lo", "la",
+                  "los", "las", "nos", "os"] {
+            if f.hasSuffix(c) && f.count > c.count + 2 {
+                let stem = String(f.dropLast(c.count))
+                if p11FiniteClean(stem)
+                    || BigramData.p8Subj2.contains(stem)
+                    || BigramData.p11Irreg.contains(stem)
+                    || BigramData.p8Inf.contains(stem) {
+                    return true
+                }
+            }
+        }
+        for end in ["as", "es", "an", "en", "a", "e", "o"] {
+            if f.hasSuffix(end) && f.count > end.count + 2 {
+                let stem = String(f.dropLast(end.count))
+                if BigramData.p8Inf.contains(stem + "ar")
+                    || BigramData.p8Inf.contains(stem + "er")
+                    || BigramData.p8Inf.contains(stem + "ir") {
+                    return true
+                }
+                for v in p11StemVariants(stem) {
+                    if BigramData.p8Inf.contains(v + "ar")
+                        || BigramData.p8Inf.contains(v + "er")
+                        || BigramData.p8Inf.contains(v + "ir") {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    private func p11Imp2Evidence(_ f: String?, _ n2: String?) -> Bool {
+        guard let f else { return false }
+        if ["haz", "habla", "bebe", "baja"].contains(f) {
+            return n2 != "de" && !p11Nounish(n2)
+        }
+        if f == "espera" {
+            return n2 == nil || p11Verbish(n2)
+                || ["que", "un", "una", "a", "por", "aqui",
+                    "ahi", "alla", "aca"].contains(n2 ?? "")
+                || (n2?.hasSuffix("mente") ?? false)
+        }
+        if BigramData.p11Imp2.contains(f) && !p11NounishS(f) {
+            return true
+        }
+        if f.hasSuffix("te") && f.count > 4 {
+            let stem = String(f.dropLast(2))
+            if BigramData.p8Inf.contains(stem + "r")
+                || BigramData.p11Imp2.contains(stem) {
+                return true
+            }
+        }
+        if (f.hasSuffix("le") || f.hasSuffix("me")) && f.count > 4 {
+            let stem = String(f.dropLast(2))
+            if BigramData.p11Imp2.contains(stem)
+                || BigramData.p8Inf.contains(stem + "r") {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func p11VerbShape(_ f: String?) -> Bool {
+        guard let f, !BigramData.p11Func.contains(f) else { return false }
+        if BigramData.p11Irreg.contains(f) || p11FiniteClean(f)
+            || BigramData.p8Subj2.contains(f) {
+            return true
+        }
+        if BigramData.p11ParaForms.contains(f) && !p11PartEnd(f) {
+            return true
+        }
+        for c in ["me", "te", "se", "le", "les", "lo", "la",
+                  "los", "las", "nos", "os"] {
+            if f.hasSuffix(c) && f.count > c.count + 2 {
+                let stem = String(f.dropLast(c.count))
+                if p11FiniteClean(stem)
+                    || BigramData.p11Irreg.contains(stem)
+                    || BigramData.p8Inf.contains(stem) {
+                    return true
+                }
+            }
+        }
+        for end in ["iamos", "iais", "ian", "ias", "ia",
+                    "emos", "eis", "an", "as", "a", "e"] {
+            if f.hasSuffix(end)
+                && BigramData.p8Inf.contains(String(f.dropLast(end.count))) {
+                return true
+            }
+        }
+        for end in ["aste", "iste"] {
+            if f.hasSuffix(end) {
+                let stem = String(f.dropLast(4))
+                if BigramData.p8Inf.contains(stem + "ar")
+                    || BigramData.p8Inf.contains(stem + "er")
+                    || BigramData.p8Inf.contains(stem + "ir") {
+                    return true
+                }
+            }
+        }
+        if f.hasSuffix("aron") {
+            let stem = String(f.dropLast(4))
+            if BigramData.p8Inf.contains(stem + "ar")
+                || BigramData.p8Inf.contains(stem + "er")
+                || BigramData.p8Inf.contains(stem + "ir") {
+                return true
+            }
+        }
+        if f.hasSuffix("ieron") {
+            let stem = String(f.dropLast(5))
+            if BigramData.p8Inf.contains(stem + "ar")
+                || BigramData.p8Inf.contains(stem + "er")
+                || BigramData.p8Inf.contains(stem + "ir") {
+                return true
+            }
+        }
+        for end in ["as", "es", "an", "en", "a", "e", "o"] {
+            if f.hasSuffix(end) && f.count > end.count + 2 {
+                let stem = String(f.dropLast(end.count))
+                if BigramData.p8Inf.contains(stem + "ar")
+                    || BigramData.p8Inf.contains(stem + "er")
+                    || BigramData.p8Inf.contains(stem + "ir") {
+                    return true
+                }
+                for v in p11StemVariants(stem) {
+                    if BigramData.p8Inf.contains(v + "ar")
+                        || BigramData.p8Inf.contains(v + "er")
+                        || BigramData.p8Inf.contains(v + "ir") {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    private func p11SubjShape(_ f: String?) -> Bool {
+        guard let f, !BigramData.p11Func.contains(f) else { return false }
+        if BigramData.p8Subj2.contains(f)
+            || BigramData.p11SubjHand.contains(f) {
+            return true
+        }
+        if ["este", "estes", "esten", "estemos"].contains(f) {
+            return true
+        }
+        if BigramData.p11IndHand.contains(f) { return false }
+        if ["ia", "ias", "ian", "iamos", "aba", "abas",
+            "aban", "abamos"].contains(where: { f.hasSuffix($0) }) {
+            return false
+        }
+        let hasAr = BigramData.p11LemmaAr.contains(f)
+        let hasErIr = BigramData.p11LemmaErIr.contains(f)
+        if hasAr || hasErIr {
+            if f.hasSuffix("a") || f.hasSuffix("as") || f.hasSuffix("an") {
+                return hasErIr && !hasAr
+            }
+            if f.hasSuffix("e") || f.hasSuffix("es") || f.hasSuffix("en") {
+                return hasAr && !hasErIr
+            }
+            return false
+        }
+        if f.hasSuffix("a") || f.hasSuffix("as") || f.hasSuffix("an") {
+            let stem = f.hasSuffix("a")
+                ? String(f.dropLast(1)) : String(f.dropLast(2))
+            if BigramData.p8Inf.contains(stem + "er")
+                || BigramData.p8Inf.contains(stem + "ir") {
+                return true
+            }
+            let o1 = String(f.dropLast(1)) + "o"
+            return BigramData.p11LemmaErIr.contains(o1)
+        }
+        if f.hasSuffix("e") || f.hasSuffix("es") || f.hasSuffix("en") {
+            let stem = f.hasSuffix("e")
+                ? String(f.dropLast(1)) : String(f.dropLast(2))
+            return BigramData.p8Inf.contains(stem + "ar")
+        }
+        return false
+    }
+
+    private func p11PluralV2(_ f: String?) -> Bool {
+        guard let f, f.hasSuffix("s"), f.count > 3 else { return false }
+        var stems = [String(f.dropLast(1))]
+        if f.hasSuffix("es") { stems.append(String(f.dropLast(2))) }
+        return stems.contains(where: { p11Nounish($0) || p11Nounlike($0) })
+    }
+
+    private func p11Verbish2sg(_ f: String?) -> Bool {
+        guard let f, !BigramData.p11Func.contains(f) else { return false }
+        if ["es", "mas", "pues", "despues", "antes",
+            "entonces", "gracias"].contains(f) {
+            return false
+        }
+        if !((f.hasSuffix("s") && !f.hasSuffix("mos"))
+             || f.hasSuffix("ste")) {
+            return false
+        }
+        if !p11VerbShape(f) { return false }
+        if f.hasSuffix("ste") { return true }
+        if p11NounishS(f) && !p11PluralV2(f) { return false }
+        return true
+    }
+
+    private func p11Verbish3sg(_ f: String?) -> Bool {
+        guard let f, !BigramData.p11Func.contains(f) else { return false }
+        if BigramData.p11EstarFolds.contains(f)
+            || BigramData.p8Copula.contains(f) {
+            return true
+        }
+        if p11SubjShape(f) { return false }
+        if !p11VerbShape(f) { return false }
+        if f.hasSuffix("o") {
+            return !p11NounishS(f) || f == "dio" || f == "vio"
+        }
+        if p11NounishS(f) {
+            return BigramData.p11FShareHigh.contains(f)
+                && !f.hasPrefix("a") && !f.hasPrefix("ha")
+        }
+        return true
+    }
+
+    private func p11Finite2sg(_ f: String?) -> Bool {
+        guard let f else { return false }
+        return p11Verbish(f) && f.hasSuffix("s")
+            && !f.hasSuffix("mos")
+            && !["es", "mas", "pues", "despues", "antes",
+                 "entonces", "gracias"].contains(f)
+    }
+
+    private func p11FireTu(_ c: P11Ctx) -> Bool {
+        let n1 = c.n1
+        let n1c = p8Class1(n1)
+        if p11Verbish2sg(n1) || p11Imp2Evidence(n1, c.n2) {
+            return true
+        }
+        if p8IsGer(n1) { return true }
+        if n1c == "PART" && !p11Nounish(c.n2)
+            && !["NOUN", "CONTENT"].contains(p8Class1(c.n2)) {
+            return true
+        }
+        if let n1, BigramData.p8Clitics.contains(n1) { return true }
+        if let n1, ["no", "tambien", "tampoco", "ya", "si",
+                    "y", "o", "quien", "quienes", "nunca",
+                    "jamas", "siempre", "que", "como",
+                    "donde", "cuando", "cual", "cuanto",
+                    "ni", "pero", "por", "yo", "conmigo",
+                    "contigo", "consigo", "deprisa",
+                    "aprisa", "porque"].contains(n1) {
+            return true
+        }
+        if n1 == "verdad" && p11Finite2sg(c.p1) { return true }
+        if ["ADV", "DET", "PREP"].contains(n1c) { return true }
+        if n1 == "mismo" || n1 == "misma" {
+            return !p11Nounlike(c.n2)
+        }
+        if n1 == "primero" {
+            if ["es", "era", "fue"].contains(c.p1 ?? "") {
+                return false
+            }
+            return c.idx == 0 || p11Verbish(c.n2)
+                || p11Finite2sg(c.p1)
+                || (c.p1.map { BigramData.p8Inf.contains($0) } ?? false)
+                || ["que", "en", "de", "a"].contains(c.n2 ?? "")
+        }
+        if n1 == "a" && p11Verbish(c.n2) { return true }
+        if let n1, BigramData.p11PersonNouns.contains(n1) {
+            if p11Finite2sg(c.p1) { return true }
+            if c.clauseIdx == 0 {
+                return !p11Nounish(c.n2)
+                    && !["NOUN", "CONTENT"].contains(p8Class1(c.n2))
+            }
+            if ["es", "era", "fue"].contains(c.p1 ?? "") {
+                return c.commaAfter || c.n2 == nil
+            }
+        }
+        if p11Finite2sg(c.p1) {
+            if n1c == "UNKNOWN"
+                && (c.n2 == nil || p11Verbish(c.n2)
+                    || ["que", "y"].contains(c.n2 ?? "")) {
+                return true
+            }
+        }
+        if n1 == nil { return true }
+        return false
+    }
+
+    private func p11FireEl(_ c: P11Ctx) -> Bool {
+        let n1 = c.n1
+        let n1c = p8Class1(n1)
+        let p1 = c.p1
+        if let s = c.n1Surf, s.first?.isUppercase == true, c.idx > 0 {
+            return false
+        }
+        if n1 == "te" {
+            return (c.n2.map { BigramData.p8Clitics.contains($0) } ?? false)
+                || p11Verbish(c.n2)
+        }
+        if n1 == "habla" && c.n2 == "de" { return false }
+        if p11Verbish3sg(n1) { return true }
+        if n1 == "quien" { return true }
+        if p1 == "que" && p11SubjShape(n1) && p11VerbShape(n1) {
+            return true
+        }
+        if ["la", "lo", "las", "los"].contains(n1 ?? "") {
+            return p11Verbish(c.n2)
+                || (c.n2.map { BigramData.p8Clitics.contains($0) } ?? false)
+                || c.n2 == nil
+        }
+        if let n1, BigramData.p8Clitics.contains(n1) { return true }
+        if ["no", "tambien", "tampoco", "ya", "si",
+            "o", "y", "ni"].contains(n1 ?? "") {
+            return true
+        }
+        if ["solo", "sola", "seguro"].contains(n1 ?? "") {
+            return p11Verbish3sg(c.n2) || c.n2 == nil
+        }
+        if ["bien", "mal"].contains(n1 ?? "") {
+            return p11Verbish3sg(c.n2)
+        }
+        if ["mas", "menos", "muy", "tan", "poco",
+            "mucho"].contains(n1 ?? "") {
+            let n2 = c.n2
+            return (p11Verbish3sg(n2)
+                    && !(n2.map { BigramData.p8AdjWords.contains($0) } ?? false)
+                    && !["ante", "ente", "iente"].contains(where: { (n2 ?? "").hasSuffix($0) }))
+                || n2 == "a" || n2 == "mismo" || n2 == "misma"
+                || n2 == nil
+        }
+        if n1c == "ADV" || (n1?.hasSuffix("mente") ?? false) {
+            let n2 = c.n2
+            if p11Verbish3sg(n2)
+                && !(n2.map { BigramData.p8AdjWords.contains($0) } ?? false)
+                && !["ante", "ente", "iente", "ado", "ada",
+                     "ido", "ida", "ble"].contains(where: { (n2 ?? "").hasSuffix($0) }) {
+                return true
+            }
+            if (n2.map { BigramData.p8Clitics.contains($0) } ?? false)
+                || n2 == "mismo" || n2 == "misma" || n2 == nil {
+                return true
+            }
+            if ["siempre", "nunca", "jamas", "tambien",
+                "tampoco", "ya", "aun", "todavia", "apenas",
+                "casi", "incluso"].contains(n1 ?? "") {
+                return ["a", "que", "y", "o", "ni"].contains(n2 ?? "")
+            }
+            return false
+        }
+        if n1 == "mismo" || n1 == "misma" {
+            let leftOK = ["es", "era", "fue", "son", "que", "y"].contains(p1 ?? "")
+                || (p1.map { BigramData.p11PrepsEl.contains($0) } ?? false)
+            if c.n2 == nil { return leftOK }
+            if ["que", "y", "o"].contains(c.n2 ?? "") { return leftOK }
+            return p11Verbish3sg(c.n2)
+                || ["aunque", "pero"].contains(c.n2 ?? "")
+                || ["ADV", "PREP", "DET"].contains(p8Class1(c.n2))
+        }
+        if let p1, BigramData.p11PrepsEl.contains(p1) {
+            if ["pero", "y", "o", "si", "no", "ni", "eh",
+                "donde", "como", "quien"].contains(n1 ?? "") {
+                return true
+            }
+            if n1 == "cuando" {
+                return p11Verbish3sg(c.n2) || c.n2 == nil
+            }
+            if n1 == "por" || n1 == "a" {
+                return p11Verbish(c.n2)
+                    || (c.n2.map { BigramData.p8Inf.contains($0) } ?? false)
+                    || p8Class1(c.n2) == "DET" || c.n2 == nil
+            }
+            if n1 == "excepto" {
+                return p11Verbish3sg(c.n2)
+                    || p8Class1(c.n2) == "DET" || c.n2 == nil
+            }
+            if n1 == "claro" { return c.n2 == "que" }
+            if n1 == "que" && (p1 == "a" || p1 == "de") {
+                return true
+            }
+            if n1 == "que"
+                && ["sabe", "sabes", "dice", "dicen", "dijo",
+                    "pregunta", "preguntan"].contains(p1) {
+                return p11Verbish(c.n2)
+            }
+            if !["NOUN", "CONTENT", "UNKNOWN", "DET",
+                 "PART"].contains(n1c)
+                && !p11Nounish(n1)
+                && !["bien", "mal", "mas", "menos", "de",
+                     "que", "cual"].contains(n1 ?? "") {
+                return true
+            }
+        }
+        if n1 == nil {
+            if c.idx == 0
+                || (p1.map { BigramData.p11PrepsEl.contains($0) } ?? false)
+                || ["que", "y", "o", "ni", "es", "era", "fue",
+                    "son", "esta", "estaba", "estan", "no",
+                    "fuera", "fuese", "sea", "sean"].contains(p1 ?? "") {
+                return true
+            }
+            return (p11Verbish(p1) || p8Class1(p1) == "PART")
+                && [".", "!", "?"].contains(c.termStr)
+        }
+        return false
+    }
+
+    private func p11FireMi(_ c: P11Ctx) -> Bool {
+        let p1 = c.p1
+        let n1 = c.n1
+        let n1c = p8Class1(n1)
+        guard let p1, BigramData.p11PrepsMi.contains(p1) else {
+            return false
+        }
+        if ["me", "y", "o", "pero", "sino", "ni", "cuando",
+            "porque", "al", "mientras"].contains(n1 ?? "") {
+            return true
+        }
+        if n1 == "entonces" {
+            return p11Verbish(c.n2) || c.n2 == nil
+                || ["que", "y"].contains(c.n2 ?? "")
+        }
+        if n1 == "solo" || n1 == "sola" {
+            return c.n2 == nil || p11Verbish(c.n2)
+        }
+        if (n1 == "tal" || n1 == "otra") && c.n2 == "vez" {
+            return true
+        }
+        if let n1, BigramData.p11PersonNouns.contains(n1) {
+            if p11Verbish(c.n2)
+                || ["que", "y", "e"].contains(c.n2 ?? "") {
+                return true
+            }
+            return c.n2 == nil && p1 == "a" && p11Verbish(c.p2)
+        }
+        if n1 == "primero" {
+            return c.n2 == nil || p11Verbish(c.n2)
+                || ["que", "en", "de", "a"].contains(c.n2 ?? "")
+        }
+        if ["mismo", "misma", "otro", "otra", "otros",
+            "otras", "mal", "bien"].contains(n1 ?? "") {
+            return !p11Nounish(c.n2) && !p11Nounlike(c.n2)
+        }
+        if p11Verbish(n1) { return true }
+        if n1c == "ADV" || (n1?.hasSuffix("mente") ?? false) {
+            return true
+        }
+        if n1c == "PART"
+            && ["NOUN", "CONTENT"].contains(p8Class1(c.n2)) {
+            return false
+        }
+        if c.n2 == "mio" || c.n2 == "mia" { return true }
+        if p11Nounish(n1) && p11PluralV2(n1) { return true }
+        if ["NOUN", "CONTENT", "UNKNOWN"].contains(n1c)
+            || p11Nounish(n1) {
+            return false
+        }
+        return true
+    }
+    private func p11FireSi(_ c: P11Ctx) -> Bool {
+        let p1 = c.p1
+        let n1 = c.n1
+        if c.p1Surf == "sí"
+            && (p11Verbish(n1)
+                || (n1.map { BigramData.p11SubjProns.contains($0) } ?? false)
+                || (n1.map { BigramData.p8Clitics.contains($0) } ?? false)) {
+            return false
+        }
+        if ["mismo", "misma", "mismos", "mismas"].contains(n1 ?? "") {
+            return true
+        }
+        if n1 == "o"
+            && (p1 == "que"
+                || (c.clauseIdx == 0 && c.prevTerm == "?")) {
+            return true
+        }
+        if n1 == "que" { return true }
+        if n1 == nil {
+            if p1 == "o" {
+                return c.prevTerm == "?" || c.termStr == "?"
+                    || ["que", "eso", "o"].contains(c.p2 ?? "")
+            }
+            return ["que", "eso", "ah", "oh", "bueno", "pues",
+                    "claro", "eh", "yo", "ya"].contains(p1 ?? "")
+                || c.p1Surf == "sí"
+                || c.prevTerm == "?"
+                || (p11Nounish(p1) && [".", "!"].contains(c.termStr))
+                || (c.idx == 0 && c.nWords == 1)
+        }
+        if let n1, BigramData.p11SiVoc.contains(n1) { return true }
+        if p1 == "eso" { return true }
+        if let p1, BigramData.p8Copula.contains(p1),
+           n1 == nil || n1 == "que" || n1 == "o" {
+            return true
+        }
+        if n1 == "si" {
+            return c.commaAfter
+                && !p11Verbish2sg(c.n2) && !p11Verbish3sg(c.n2)
+                && (c.prevTerm == "?" || c.prevTerm == "."
+                    || c.p1Surf == "sí"
+                    || c.n2 == "que" || c.n2 == "o" || c.n2 == nil)
+        }
+        if n1 == "asi" {
+            return ((c.n2.map { BigramData.p11EstarFolds.contains($0) } ?? false)
+                    || (c.n2.map { BigramData.p8Copula.contains($0) } ?? false))
+                && c.n3 != "como" && c.n3 != "que"
+                && c.prevTerm == "?"
+        }
+        if n1 == "pero" {
+            if p1 == "eso" { return true }
+            if p1 == "que" && c.commaAfter
+                && (c.p2.map { BigramData.p11SayPrev2.contains($0) } ?? false) {
+                return true
+            }
+            if c.clauseIdx == 0 {
+                if !c.laterComma || c.prevTerm == "?" {
+                    return true
+                }
+                let n2 = c.n2
+                return ["no", "me", "te", "se", "lo", "la"].contains(n2 ?? "")
+                    && c.n3 != nil
+                    && (c.n3?.hasSuffix("o") ?? false)
+                    && p11VerbShape(c.n3)
+            }
+            return false
+        }
+        if n1 == "por" && c.clauseIdx == 0 && !c.laterComma
+            && (["supuesto", "cierto", "eso", "que",
+                 "favor"].contains(c.n2 ?? "")
+                || (c.n2.map { BigramData.p8Clitics.contains($0) } ?? false)
+                || c.prevTerm == "?") {
+            return true
+        }
+        if c.commaAfter && c.clauseIdx == 0 {
+            if n1 == "por"
+                && ["supuesto", "cierto"].contains(c.n2 ?? "") {
+                return true
+            }
+            if ["por", "tambien", "tampoco", "seguro",
+                "verdad"].contains(n1 ?? "")
+                && c.prevTerm == "?" {
+                return true
+            }
+        }
+        if p1 == "que" {
+            if c.commaAfter {
+                if ["es", "esta", "estoy", "soy",
+                    "porque"].contains(n1 ?? "") {
+                    return c.p2.map { BigramData.p11SayPrev2.contains($0) } ?? false
+                }
+                if ["NOUN", "CONTENT", "UNKNOWN"].contains(p8Class1(n1))
+                    || (n1.map { BigramData.p8Clitics.contains($0) } ?? false) {
+                    return c.p2.map { BigramData.p11SayPrev2.contains($0) } ?? false
+                }
+                return true
+            }
+            if p11Verbish(n1)
+                && (c.p2.map { BigramData.p11SayPrev2.contains($0) } ?? false) {
+                return true
+            }
+            return false
+        }
+        if c.clauseIdx == 0 && !c.laterComma {
+            if c.prevTerm == "?"
+                && ((n1.map { BigramData.p8Clitics.contains($0) } ?? false)
+                    || (n1.map { BigramData.p11SubjProns.contains($0) } ?? false)
+                    || n1 == "no"
+                    || (n1.map { BigramData.p11EstarFolds.contains($0) } ?? false)
+                    || (n1.map { BigramData.p8Copula.contains($0) } ?? false)
+                    || p11Verbish2sg(n1)
+                    || ((n1?.hasSuffix("o") ?? false)
+                        || (n1?.hasSuffix("mos") ?? false))
+                        && p11VerbShape(n1)) {
+                return true
+            }
+            if ["es", "esta", "estoy", "soy"].contains(n1 ?? "") {
+                return true
+            }
+            if let n1, BigramData.p8Clitics.contains(n1), c.n2 != "hay",
+               p11Verbish(c.n2)
+                || ["del", "de", "que", "mas"].contains(c.n2 ?? "")
+                || p8Class1(c.n2) == "DET" {
+                return true
+            }
+            if n1 == "y" { return true }
+            if n1 == "eso" {
+                if !p11Verbish(c.n2) { return true }
+                if let n2 = c.n2, BigramData.p8Copula.contains(n2) {
+                    return ["verdad", "asi", "cierto", "todo",
+                            "lo"].contains(c.n3 ?? "") || c.n3 == nil
+                }
+                return (c.n2?.hasSuffix("o") ?? false)
+                    && p11VerbShape(c.n2)
+                    && (c.prevTerm == "?" || c.commaAfter)
+            }
+            if n1 == "ya" {
+                if p11Verbish(c.n2) { return true }
+                if let n2 = c.n2, BigramData.p8Clitics.contains(n2) {
+                    if p11Verbish(c.n3) { return true }
+                    return (c.n3.map { BigramData.p8Clitics.contains($0) } ?? false)
+                        && p11Verbish(c.n4)
+                }
+                return false
+            }
+            if n1 == "yo" && !p11SubjShape(c.n2) { return true }
+            if n1 == "no" {
+                if let n2 = c.n2, BigramData.p8Clitics.contains(n2) {
+                    return true
+                }
+                let n2 = c.n2
+                return ["se", "soy", "estoy", "voy", "es",
+                        "esta", "estan", "son", "era",
+                        "fue"].contains(n2 ?? "")
+                    || ((n2?.hasSuffix("o") ?? false)
+                        && p11VerbShape(n2))
+            }
+            if ["el", "un", "una", "la"].contains(n1 ?? "") {
+                return c.commaAfter || c.prevTerm == "?"
+            }
+            if n1 == "en" {
+                return c.commaAfter || c.prevTerm == "?"
+            }
+            if n1 == "ya" && c.n2 == nil { return true }
+            if n1 == "a" {
+                return p8Class1(c.n2) == "DET" || p11Nounish(c.n2)
+            }
+            if (n1?.hasSuffix("o") ?? false) && p11VerbShape(n1) {
+                return true
+            }
+            if (n1?.hasSuffix("mos") ?? false) && p11VerbShape(n1) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func p11FireTe(_ c: P11Ctx) -> Bool {
+        let p1 = c.p1
+        let n1 = c.n1
+        if c.idx == 0 && n1 == nil && c.nWords == 1 {
+            return true
+        }
+        let artPrev = ["el", "un", "del", "al", "ese", "este",
+                       "otro", "cada", "esta", "esa", "algun",
+                       "alguna", "algunos", "algunas",
+                       "cualquier"].contains(p1 ?? "")
+            && !["él", "éste", "ése", "ésta", "ésa", "éstos",
+                 "ésos", "éstas", "ésas"].contains(c.p1Surf ?? "")
+        let quantPrev = ["su", "mi", "tu", "mucho", "poco",
+                         "mas", "tanto", "tanta"].contains(p1 ?? "")
+            && c.p1Surf != "tú" && c.p1Surf != "mí"
+        if let n1, BigramData.p8Clitics.contains(n1) {
+            if (artPrev || p1 == "de") && c.commaAfter {
+                return true
+            }
+            return p1 == "de"
+                && ["me", "te", "se", "le", "les",
+                    "nos"].contains(n1)
+                && p11Verbish(c.n2)
+        }
+        if artPrev || p1 == "de" {
+            if let n1, BigramData.p11TeaAdj.contains(n1) {
+                return true
+            }
+            if let n1, BigramData.p11EstarFolds.contains(n1) {
+                return !p11Verbish(c.n2)
+            }
+            if p11VerbShape(n1) && n1 != "es" && n1 != "son" {
+                return false
+            }
+            return true
+        }
+        if ["buen", "bueno", "mal", "rico", "autentico",
+            "verdadero", "gran", "grande"].contains(p1 ?? "")
+            && !p11VerbShape(n1) {
+            return true
+        }
+        if quantPrev && !p11VerbShape(n1) { return true }
+        if let n1, BigramData.p11EstarFolds.contains(n1) {
+            return !p11Verbish(c.n2) && p8Class1(c.n2) != "VERB"
+        }
+        if p11VerbShape(n1) && n1 != "es" && n1 != "son" {
+            return false
+        }
+        if let n1, BigramData.p11TeaAdj.contains(n1) {
+            return true
+        }
+        if c.clauseIdx == 0
+            && ["con", "de", "a", "por", "para",
+                "sin"].contains(n1 ?? "")
+            && !p11Verbish(c.n2) {
+            return true
+        }
+        if c.clauseIdx == 0 && p11Nounlike(n1)
+            && !p11VerbShape(n1) {
+            return true
+        }
+        if let p1, p8Class1(p1) == "PART",
+           n1 == "al" || n1 == "a" || n1 == "para" || n1 == nil {
+            return true
+        }
+        if (p1 == "o" || p1 == "y") && n1 == nil
+            && (p11VerbShape(c.p2) || p11Nounish(c.p2)) {
+            return true
+        }
+        if p11Nounish(p1)
+            && (p11Nounish(n1) || n1 == "o" || n1 == "y") {
+            return true
+        }
+        if let p1, p11VerbShape(p1)
+            || BigramData.p8Inf.contains(p1),
+           n1 == nil
+            || (n1.map { BigramData.p11TeaAdj.contains($0) } ?? false)
+            || ["con", "para", "de", "sin", "verdad", "y",
+                "sobre", "o", "por"].contains(n1 ?? "")
+            || (n1.map { BigramData.p11EstarFolds.contains($0) } ?? false)
+            || (n1.map { BigramData.p11PersonNouns.contains($0) } ?? false) {
+            return true
+        }
+        return false
+    }
+
+    private func p11DeRoad(_ c: P11Ctx) -> Bool {
+        let p1 = c.p1
+        let n1 = c.n1
+        let n1c = p8Class1(n1)
+        if c.p1Surf == "sé" { return false }
+        if ["me", "te", "le", "se", "nos", "les"].contains(p1 ?? "") {
+            if p1 == "se"
+                && ["que", "donde", "cuando", "como", "cual",
+                    "quien"].contains(n1 ?? "") {
+                return false
+            }
+            return true
+        }
+        if p1 == "os" {
+            return ["que", "no", "cuando", "para",
+                    "yo"].contains(c.p2 ?? "") || c.p3 == "que"
+        }
+        if let n1, BigramData.p11DePhrase.contains(n1)
+            || BigramData.p11TimeNouns.contains(n1) {
+            return false
+        }
+        if ["lo", "la", "los", "las"].contains(p1 ?? "") {
+            if n1 == "y"
+                || ["yo", "ella", "usted", "nosotros",
+                    "nosotras", "vosotros", "vosotras",
+                    "ellos", "ellas", "ustedes"].contains(n1 ?? "") {
+                return true
+            }
+            if n1 == "a" && p11Nounlike(c.n2) { return true }
+            return false
+        }
+        if p11SubjShape(p1) && c.p2 == "que" {
+            return n1c == "DET"
+                && (c.n2.map { BigramData.p11ImpNouns.contains($0) } ?? false)
+        }
+        if p1 == "que" {
+            if !(c.p2.map { BigramData.p11Volition.contains($0) } ?? false)
+                && !(c.p3.map { BigramData.p11Volition.contains($0) } ?? false)
+                && !p11SubjShape(c.p2) {
+                return false
+            }
+            let strong = ["quiero", "quieres", "quiere",
+                          "queremos", "quieren", "espero",
+                          "esperas", "espera", "esperan",
+                          "pido", "pides", "pide", "piden",
+                          "necesito", "necesitas", "necesita",
+                          "necesitan", "ojala",
+                          "para"].contains(c.p2 ?? "")
+            if n1c == "DET" {
+                if (c.n2.map { BigramData.p11ImpNouns.contains($0) } ?? false)
+                    || strong {
+                    return true
+                }
+                return p11Nounish(c.n2) && p11Verbish(c.n3)
+            }
+            if let n1, BigramData.p11DeNouns.contains(n1) {
+                return true
+            }
+            if n1c == "CONTENT" && p11Nounish(c.n2) {
+                return true
+            }
+            if n1 == "a" && p11Nounish(c.n2) { return true }
+            if (n1.map { BigramData.p11SubjProns.contains($0) } ?? false)
+                || n1 == "para" {
+                return true
+            }
+            return false
+        }
+        if ["no", "nunca", "jamas"].contains(p1 ?? "") {
+            if n1 == "mas" || n1 == "nada" { return true }
+            if ["parte", "lugar", "paso", "tiempo", "dinero",
+                "permiso", "importancia", "cuenta", "credito",
+                "cosas"].contains(n1 ?? "") && c.n2 != "de" {
+                return true
+            }
+            return n1c == "DET"
+                && (c.n2.map { BigramData.p11ImpNouns.contains($0) } ?? false)
+        }
+        if p1 == "quizas" || p1 == "quiza" {
+            return n1c == "DET"
+                && (c.n2.map { BigramData.p11ImpNouns.contains($0) } ?? false)
+        }
+        if ["cuando", "donde", "mientras",
+            "hasta"].contains(p1 ?? "") {
+            if p11Verbish(c.p2)
+                || ["que", "no", "y"].contains(c.p2 ?? "") {
+                if n1c == "DET" {
+                    return c.n2.map { BigramData.p11ImpNouns.contains($0) } ?? false
+                }
+                return ["resultado", "fruto",
+                        "frutos"].contains(n1 ?? "")
+            }
+            return false
+        }
+        if let p1, BigramData.p11SubjProns.contains(p1),
+           p1 != "el" && p1 != "tu", c.p2 == "que" {
+            return n1c == "DET"
+                && !["mi", "tu", "su", "mis", "tus",
+                     "sus"].contains(n1 ?? "")
+        }
+        if c.p1Surf == "él" || c.p1Surf == "tú" {
+            return n1c == "DET"
+                && !["mi", "tu", "su", "mis", "tus",
+                     "sus"].contains(n1 ?? "")
+                && (c.p2 == "que"
+                    || (c.p2.map { BigramData.p11Volition.contains($0) } ?? false))
+        }
+        if n1 == "a" && p11Nounlike(c.n2),
+           let p1, !BigramData.p11Func.contains(p1),
+           !BigramData.p8Dets.contains(p1) {
+            return true
+        }
+        if let n1, BigramData.p8Preps.contains(n1),
+           p11Nounlike(p1),
+           ["el", "la", "que"].contains(c.p2 ?? "") {
+            return true
+        }
+        if n1c == "DET"
+            && (c.n2.map { BigramData.p11ImpNouns.contains($0) } ?? false)
+            && ((p1 == "y"
+                 && (p11Verbish(c.p2)
+                     || c.p2 == "que" || c.p2 == "no"))
+                || (c.p1Surf?.first?.isUppercase ?? false)) {
+            return true
+        }
+        if c.idx == 0 {
+            if n1 == "gracias" { return true }
+            if n1 == "a"
+                && (p11Nounish(c.n2)
+                    || ["luz", "conocer", "entender",
+                        "saber"].contains(c.n2 ?? "")) {
+                return true
+            }
+            if (n1 == "este" || n1 == "ese")
+                && p11Nounish(c.n2)
+                && ["al", "a", "para"].contains(c.n3 ?? "") {
+                return true
+            }
+            if ["la", "el", "un", "una", "las",
+                "los"].contains(n1 ?? "")
+                && (c.n2.map { BigramData.p11ImpNouns.contains($0) } ?? false)
+                && (p11Verbish3sg(c.n3)
+                    || ["cuando", "que", "al"].contains(c.n3 ?? "")
+                    || (c.n3 == "a"
+                        && !["otro", "otra", "otros", "otras",
+                             "un", "una"].contains(c.n4 ?? ""))
+                    || (c.n3 == nil
+                        && [".", "!"].contains(c.termStr))) {
+                return true
+            }
+            return false
+        }
+        return false
+    }
+
+    private func p11MasGuardBlock(_ c: P11Ctx) -> Bool {
+        let n1 = c.n1
+        if n1 == "nada" { return false }
+        if let p1 = c.p1, BigramData.p8Inf.contains(p1) {
+            return false
+        }
+        if ["la", "lo", "las", "los", "le", "les", "me",
+            "te", "se"].contains(n1 ?? "")
+            && p11Verbish(c.n2) && !p11Nounish(c.n2) {
+            if n1 == "me" && c.n2 == "vale" { return false }
+            return true
+        }
+        if p11Verbish(n1) && !p11Nounish(n1)
+            && !p11SubjShape(n1)
+            && !(n1.map { BigramData.p8AdjWords.contains($0) } ?? false)
+            && !["ante", "ente", "iente", "ado", "ada",
+                 "ido", "ida"].contains(where: { (n1 ?? "").hasSuffix($0) })
+            && p8Class1(n1) != "ADV" {
+            if n1?.hasSuffix("o") ?? false {
+                return c.n2 == "yo"
+            }
+            return true
+        }
+        return false
+    }
+
+    private func p11FireMas(_ c: P11Ctx) -> Bool {
+        let n1 = c.n1
+        let prevs = c.prevs6
+        if prevs.contains(where: { BigramData.p11Correl.contains($0) }) {
+            return true
+        }
+        if prevs.contains("mas") && !p11Verbish3sg(c.p1) {
+            return true
+        }
+        if c.clauseIdx == 0 && c.commaBefore {
+            if n1 == "vale" { return true }
+            return !p11MasGuardBlock(c)
+        }
+        if ["la", "lo", "las", "los"].contains(n1 ?? "")
+            && p11Verbish(c.n2) && c.clauseIdx == 0 {
+            return false
+        }
+        if c.idx == 0 && c.commaAfter
+            && (p11Verbish(n1)
+                || ((n1.map { BigramData.p8Clitics.contains($0) } ?? false)
+                    && p11Verbish(c.n2))) {
+            return false
+        }
+        return true
+    }
+
+    private func p11FireAun(_ c: P11Ctx) -> Bool {
+        let n1 = c.n1
+        if c.p1 == "ni" { return false }
+        if ["cuando", "si", "asi"].contains(n1 ?? "") {
+            return false
+        }
+        if p8IsGer(n1) {
+            if let n1, ["me", "te", "se", "le", "les", "lo",
+                        "la", "los", "las", "nos",
+                        "os"].contains(where: {
+                            n1.hasSuffix($0) && n1.count > $0.count + 3
+                        }) {
+                return p11Verbish(c.p1) || c.clauseIdx == 0
+            }
+            return c.clauseIdx == 0
+                && !["sabiendo", "siendo", "teniendo",
+                     "pudiendo", "queriendo", "haciendo",
+                     "diciendo", "viendo", "yendo",
+                     "estando", "habiendo"].contains(n1 ?? "")
+        }
+        if n1 != "no" && p11SubjShape(n1) { return false }
+        if n1 == "no" {
+            let n2 = c.n2
+            if ["ha", "han", "he", "has", "es",
+                "se"].contains(n2 ?? "")
+                || (n2.map { BigramData.p11EstarFolds.contains($0) } ?? false) {
+                return true
+            }
+            if let n2, BigramData.p8Clitics.contains(n2) {
+                if let n3 = c.n3, BigramData.p8Clitics.contains(n3) {
+                    return p11Verbish(c.n4)
+                        && (!p11SubjShape(c.n4)
+                            || (c.n4.map { BigramData.p11P6APlains.contains($0) } ?? false))
+                }
+                return p11Verbish(c.n3)
+                    && (!p11SubjShape(c.n3)
+                        || (c.n3.map { BigramData.p11P6APlains.contains($0) } ?? false))
+            }
+            if p11SubjShape(n2)
+                && !(n2.map { BigramData.p11P6APlains.contains($0) } ?? false) {
+                return false
+            }
+            return true
+        }
+        if n1 == "mas" || n1 == "menos" {
+            if (c.p1.map { BigramData.p11EstarFolds.contains($0) } ?? false)
+                || (c.p1.map { BigramData.p8Copula.contains($0) } ?? false)
+                || (p11Verbish(c.p1)
+                    && !(c.p1.map { BigramData.p8Inf.contains($0) } ?? false)) {
+                return true
+            }
+            if c.p1 == "y" { return true }
+            return c.p1 == nil && c.clauseIdx == 0
+        }
+        if n1 == "mejor" || n1 == "peor" {
+            return (c.p1.map { BigramData.p8Copula.contains($0) } ?? false)
+                || (c.p1.map { BigramData.p11EstarFolds.contains($0) } ?? false)
+        }
+        if let n1, BigramData.p8Clitics.contains(n1),
+           p11Verbish3sg(c.n2) && !p11Nounish(c.n2) {
+            return true
+        }
+        if n1 == "verdad" { return true }
+        if n1 == "pero" { return true }
+        if n1 == "todos" || n1 == "todas" { return true }
+        if ["aqui", "ahi", "alli", "alla",
+            "aca"].contains(n1 ?? "") {
+            return p11Verbish(c.p1)
+                || (c.p1.map { BigramData.p11EstarFolds.contains($0) } ?? false)
+                || (c.p1.map { BigramData.p8Copula.contains($0) } ?? false)
+                || c.clauseIdx == 0
+        }
+        if n1 == "que" && p11Verbish(c.n2) { return true }
+        if n1 == "en" {
+            if p11Verbish(c.p1)
+                || (c.p1.map { BigramData.p11EstarFolds.contains($0) } ?? false) {
+                return true
+            }
+            if c.p1 == nil && c.clauseIdx == 0 { return true }
+            return c.p1 == "y"
+                && (p11Verbish(c.p2)
+                    || (c.p2.map { BigramData.p11EstarFolds.contains($0) } ?? false)
+                    || p11Nounish(c.p2))
+        }
+        if (c.p1.map { BigramData.p11EstarFolds.contains($0) } ?? false)
+            && ["PART", "ADV", "CONTENT",
+                "NOUN"].contains(p8Class1(n1)) {
+            return true
+        }
+        if n1 == "bastante" { return false }
+        if p11VerbShape(n1) && !p11SubjShape(n1) {
+            return !p11NounishS(n1)
+                || (n1.map { BigramData.p11Irreg.contains($0) } ?? false)
+                || (n1.map { BigramData.p11ParaForms.contains($0) } ?? false)
+        }
+        if n1 == nil { return true }
+        return false
+    }
+
+    private func p11Judge(_ c: P11Ctx) -> Bool {
+        switch c.fw {
+        case "tu": return p11FireTu(c)
+        case "el": return p11FireEl(c)
+        case "mi": return p11FireMi(c)
+        case "si": return p11FireSi(c)
+        case "te": return p11FireTe(c)
+        case "de": return p11DeRoad(c)
+        case "mas": return p11FireMas(c)
+        case "aun": return p11FireAun(c)
+        default: return false
+        }
+    }
+
+    /// G-el (LABLOG #54): él stands down after an
+    /// estar/ser form when a nounish word follows
+    /// ("ahí está el libro"); the clause-END road
+    /// stays open.
+    private func p11GuardEl(_ c: P11Ctx) -> Bool {
+        guard let p1 = c.p1,
+              BigramData.p11EstarSer.contains(p1),
+              let n1 = c.n1 else { return false }
+        return ["NOUN", "DET"].contains(p8Class1(n1))
+            || BigramData.p8AdjWords.contains(n1)
+    }
+
+    /// G-de (LABLOG #54): dé stands down before a
+    /// nounish next that is not one of the priced
+    /// dé-nouns ("haga os de MyKeys" stays plain;
+    /// "me dé dinero" still fires).
+    private func p11GuardDe(_ c: P11Ctx) -> Bool {
+        guard let n1 = c.n1,
+              !BigramData.p11DeNouns.contains(n1) else {
+            return false
+        }
+        return ["NOUN", "CONTENT", "UNKNOWN"].contains(p8Class1(n1))
+            || p11Nounish(n1)
+    }
+
+    private func p11Decide(_ idx: Int, tokens: [P8Token],
+                           clauseStarts: [Int],
+                           commaAfter: Set<Int>,
+                           commaBefore: Set<Int>,
+                           commaAt: [Int], prevTerm: String,
+                           term: String, terminated: Bool,
+                           punctComma: Bool) -> P9Verdict {
+        let tok = tokens[idx]
+        guard let target = BigramData.p11Targets[tok.fold]
+        else { return .silent }
+        let low = tok.surf.lowercased()
+        guard low == tok.fold else { return .silent }
+        if tok.surf != low {
+            let cap = low.prefix(1).uppercased() + low.dropFirst()
+            guard tok.surf == cap && idx == 0 else { return .silent }
+        }
+        if personal.contains(where: { fold($0) == tok.fold }) {
+            return .silent
+        }
+        if foldedSeeds.contains(tok.fold) { return .silent }
+        let c = P11Ctx(tokens: tokens, idx: idx,
+                       clauseStart: clauseStarts[idx],
+                       term: term, prevTerm: prevTerm,
+                       terminated: terminated,
+                       commaAfterSet: commaAfter,
+                       commaBeforeSet: commaBefore,
+                       commaAt: commaAt, punctComma: punctComma)
+        let nclass = p8Class1(c.n1)
+        if p11Blocked(fw: tok.fold, prev1: c.p1,
+                      nextClass: (idx + 1 < tokens.count || terminated)
+                          ? nclass : nil) {
+            return .silent
+        }
+        var fire = p11Judge(c)
+        if fire && tok.fold == "el" && p11GuardEl(c) { fire = false }
+        if fire && tok.fold == "de" && p11GuardDe(c) { fire = false }
+        if !c.settled { return .wait }
+        return fire ? .fire(target) : .silent
+    }
+
+    private var p11StashedFrameKey: String? = nil
+
+    /// Pattern 11's forward road: a candidate
+    /// decidable at its own completion (the
+    /// terminator is the lookahead); the rest
+    /// defers to the retro.
+    private func pattern11Forward(prev: [String], typed w: String,
+                                  punct: Character?) -> String? {
+        p11StashedFrameKey = nil
+        let fw = fold(w)
+        guard BigramData.p11Targets[fw] != nil else { return nil }
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.hasSuffix(w) else { return nil }
+        let info = p11Info(ctx)
+        guard let last = info.tokens.last, last.surf == w
+        else { return nil }
+        let term: String = (punct == "?" || punct == "!"
+                            || punct == ".")
+            ? String(punct!) : "none"
+        let verdict = p11Decide(info.tokens.count - 1,
+                                tokens: info.tokens,
+                                clauseStarts: info.clauseStarts,
+                                commaAfter: info.commaAfter,
+                                commaBefore: info.commaBefore,
+                                commaAt: info.commaAt,
+                                prevTerm: info.prevTerm,
+                                term: term,
+                                terminated: term != "none",
+                                punctComma: punct == ",")
+        guard case .fire(let acc) = verdict else { return nil }
+        p11StashedFrameKey = p11FrameKey(
+            fw: fw, prev1: prev.last,
+            nclass: term != "none" ? p8Class1(nil) : "NEXT")
+        return patternCapitalise(acc, like: w)
+    }
+
+    /// Pattern 11's retro: the sentence's first
+    /// undecided diacritic candidate re-judged
+    /// with the lookahead now typed.
+    private func pattern11Retro(typed w: String, punct: Character?)
+        -> (original: String, corrected: String, frameKey: String,
+            diaryTyped: String, diaryFinal: String,
+            prevIsCandidate: Bool)? {
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.hasSuffix(w) else { return nil }
+        let info = p11Info(ctx)
+        guard info.tokens.count >= 2,
+              info.tokens.last?.surf == w else { return nil }
+        let term: String = (punct == "?" || punct == "!"
+                            || punct == ".")
+            ? String(punct!) : "none"
+        for i in 0..<(info.tokens.count - 1) {
+            let verdict = p11Decide(i, tokens: info.tokens,
+                                    clauseStarts: info.clauseStarts,
+                                    commaAfter: info.commaAfter,
+                                    commaBefore: info.commaBefore,
+                                    commaAt: info.commaAt,
+                                    prevTerm: info.prevTerm,
+                                    term: term,
+                                    terminated: term != "none",
+                                    punctComma: false)
+            switch verdict {
+            case .wait:
+                return nil
+            case .silent:
+                continue
+            case .fire(let acc):
+                let tok = info.tokens[i]
+                let surface = patternCapitalise(acc, like: tok.surf)
+                let chars = Array(ctx)
+                let suffix = String(chars[tok.end...])
+                for _ in 0..<(chars.count - tok.start) {
+                    textDocumentProxy.deleteBackward()
+                }
+                textDocumentProxy.insertText(surface + suffix)
+                localWord = w
+                let nclass = p8Class1(info.tokens[i + 1].fold)
+                return (original: tok.surf + suffix,
+                        corrected: surface + suffix,
+                        frameKey: p11FrameKey(
+                            fw: tok.fold,
+                            prev1: i > 0 ? info.tokens[i - 1].fold : nil,
+                            nclass: nclass),
+                        diaryTyped: tok.surf, diaryFinal: surface,
+                        prevIsCandidate: i == info.tokens.count - 2)
+            }
+        }
+        return nil
+    }
+
     /// v0.77i (LABLOG entry #53): the sentence-
     /// end sweep — the double-space ". " path
     /// and the return key end a sentence
@@ -6476,6 +7923,12 @@ class KeyboardViewController: UIInputViewController {
             noteFire(preCount: pre.count, originalCount: r9.original.count)
         }
         pre = textDocumentProxy.documentContextBeforeInput ?? ""
+        if let r11 = pattern11Retro(typed: w, punct: ".") {
+            diaryRetroLine(typed: r11.diaryTyped, final: r11.diaryFinal)
+            frames.append(r11.frameKey)
+            noteFire(preCount: pre.count, originalCount: r11.original.count)
+        }
+        pre = textDocumentProxy.documentContextBeforeInput ?? ""
         if let ly = lockYieldRetro(typed: w, punct: ".") {
             diaryRetroLine(typed: ly.diaryTyped, final: ly.diaryFinal, kind: .fix(.ed))
             forms.append(ly.fold)
@@ -6506,6 +7959,11 @@ class KeyboardViewController: UIInputViewController {
                                                   typed: w, punct: ".") {
                 diaryRetroLine(typed: w, final: fixed)
                 if let fk = p9StashedFrameKey { frames.append(fk); p9StashedFrameKey = nil }
+                lastWordSwap(fixed, typedSurf: w)
+            } else if let fixed = pattern11Forward(prev: contextFoldedTokens(before: w),
+                                                  typed: w, punct: ".") {
+                diaryRetroLine(typed: w, final: fixed)
+                if let fk = p11StashedFrameKey { frames.append(fk); p11StashedFrameKey = nil }
                 lastWordSwap(fixed, typedSurf: w)
             } else if let surface = BigramData.tfEarly[fold(w)],
                       !noCorrect.contains(fold(w)),
@@ -6654,6 +8112,43 @@ class KeyboardViewController: UIInputViewController {
                     fired = true
                 }
                 if split != nil { break }
+            }
+        }
+        // (4) v0.78i (LABLOG entry #54): pattern
+        // 11 at the closing keystroke — the
+        // diacritic readings the terminator
+        // decides ("tu vienes?" -> "¿tú vienes?").
+        if let ctx = textDocumentProxy.documentContextBeforeInput {
+            let info = p11Info(ctx)
+            for i in info.tokens.indices {
+                let verdict = p11Decide(i, tokens: info.tokens,
+                                        clauseStarts: info.clauseStarts,
+                                        commaAfter: info.commaAfter,
+                                        commaBefore: info.commaBefore,
+                                        commaAt: info.commaAt,
+                                        prevTerm: info.prevTerm,
+                                        term: String(closing),
+                                        terminated: true,
+                                        punctComma: false)
+                switch verdict {
+                case .wait:
+                    break
+                case .silent:
+                    continue
+                case .fire(let acc):
+                    let tok = info.tokens[i]
+                    let surface = patternCapitalise(acc, like: tok.surf)
+                    tripSwap(ctx: ctx, start: tok.start, end: tok.end, insert: surface)
+                    diaryRetroLine(typed: tok.surf, final: surface)
+                    let nclass = p8Class1(i + 1 < info.tokens.count ? info.tokens[i + 1].fold : nil)
+                    tildes.append((original: tok.surf, corrected: surface,
+                                   frameKey: p11FrameKey(fw: tok.fold,
+                                                         prev1: i > 0 ? info.tokens[i - 1].fold : nil,
+                                                         nclass: nclass),
+                                   tokenIndex: i))
+                    fired = true
+                }
+                if fired { break }
             }
         }
         if fired {
