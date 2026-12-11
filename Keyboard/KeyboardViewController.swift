@@ -186,8 +186,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.79i"
-    private let versionMarker = "MyKeys v0.79i Acuerdo"
+    private let appVersionShort = "v0.80i"
+    private let versionMarker = "MyKeys v0.80i Espacio"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -1787,7 +1787,28 @@ class KeyboardViewController: UIInputViewController {
     /// If no pair rule fires, autoFix runs exactly as before.
     private func completeWord(viaSpace: Bool = false, punct: Character? = nil) {
         let w = localWord
-        guard w.count >= 2 else { return }
+        guard w.count >= 2 else {
+            // v0.80i (LABLOG entry #56): a 1-letter
+            // completion (y/a/o) still gives pattern
+            // 12's retro its N+1 — retro-only frames
+            // fire at "y" instead of one word later.
+            // Retro chain only: the 1-letter word's
+            // own diary/learn/forward paths stay as
+            // they were (skipped), gates identical.
+            if w.count == 1, prudentEnabled,
+               let retro12 = pattern12Retro(typed: w, punct: punct) {
+                diaryRetroLine(typed: retro12.diaryTyped, final: retro12.diaryFinal)
+                pendingUndo = (original: retro12.original,
+                               corrected: retro12.corrected)
+                pendingUndoForms = nil
+                pendingPairKey = nil
+                pendingPatternFrame = retro12.frameKey
+                if retro12.prevIsCandidate {
+                    lastCompletedWord = retro12.diaryFinal
+                }
+            }
+            return
+        }
         var final = w
         var pairOutcome: PairFix? = nil
         // v0.72i (LABLOG entry #43): a pattern-7 retro
@@ -2260,6 +2281,20 @@ class KeyboardViewController: UIInputViewController {
             if let e2x = ed2xFix(for: w, folded: fw, oneBest: v.oneBest, oneFolds: v.oneFolds) {
                 return (e2x, .fixed, .ed)
             }
+        }
+        // v0.80i (LABLOG entry #56): the bkanco
+        // agreement rescue — a pure margin refusal
+        // (the margin verdict itself failed; judged
+        // fires silenced by S2/V1/stand-downs keep
+        // their silence) whose best candidate is an
+        // adjective-family form the frame flips.
+        // Grammar before statistics: the seat sits
+        // before pair memory, which reads the
+        // refusal only when the rescue declines.
+        if v.fix == nil, v.refusal == .margin,
+           !v.marginFires, !v.standDown,
+           let r = p12AgreementRescue(for: w, outcome: v) {
+            return (r, .fixed, .pt)
         }
         return (v.fix, v.refusal, v.channel)
     }
@@ -8594,9 +8629,58 @@ class KeyboardViewController: UIInputViewController {
         return (af, tf, daf, dtf, naf, ntf)
     }
 
+    /// v0.80i (LABLOG entry #56): the forward road's
+    /// gate — the b11 judge+gate on context truncated
+    /// at the adjective (nxt reads END), behind the
+    /// forward eligibility exclusions: frames {A1,
+    /// A2, A5, A4impl, A4noun-nflip, A4pron-nflip}
+    /// (A1c/A3/A4 gflips stay retro — their nxt
+    /// guards are load-bearing), verbishMeta and sol
+    /// stems out, the verb-paradigm exclusion scoped
+    /// to the attributive frames (A4 predicatives
+    /// exempt: after a copula the verb reading is
+    /// ungrammatical), the A2 de-guard, and A1's
+    /// roads trimmed to noun + combined (the det
+    /// road stays retro-only). Forward R835,329/
+    /// W174 p.9998; combined with the retro
+    /// R1,165,234/W1,066 p.9991.
+    private func p12ForwardGate(_ i: Int, folds: [String],
+                                judge j: P12Judge, variant: String,
+                                commaBefore: Set<Int>) -> Bool {
+        if (j.frame == "A4noun" || j.frame == "A4pron")
+            && variant != "nflip" { return false }
+        guard ["A1", "A2", "A5", "A4impl", "A4noun",
+               "A4pron"].contains(j.frame) else { return false }
+        if (BigramData.p12FamMeta[j.stem]?.verbish ?? false)
+            || j.stem == "sol" { return false }
+        if ["A1", "A2", "A5"].contains(j.frame),
+           BigramData.p12VerbForms.contains(folds[i]) {
+            return false
+        }
+        if j.frame == "A2", i >= 2, folds[i - 2] == "de" {
+            return false
+        }
+        let ev = p12Evaluate(i, folds: folds, judge: j)
+        guard p12Gate(i, folds: folds, judge: j, variant: variant,
+                      af: ev.af, tf: ev.tf, daf: ev.daf, dtf: ev.dtf,
+                      naf: ev.naf, ntf: ev.ntf,
+                      commaBefore: commaBefore) else { return false }
+        if j.frame == "A1" {
+            let persondom = BigramData.p12FamMeta[j.stem]?.persondom ?? false
+            let nounRoad = ev.af >= 5 && ev.tf == 0
+            let combRoad = ev.af >= 3 && ev.daf >= 3 && ev.tf == 0
+                && ev.dtf <= 2 && ev.af + ev.daf >= 7 && !persondom
+            if !nounRoad && !combRoad { return false }
+        }
+        return true
+    }
+
     /// One candidate's verdict. nxt is real when a
     /// next token exists or the sentence terminated;
-    /// otherwise the verdict waits for the retro.
+    /// at the adjective's own completion the forward
+    /// road (v0.80i, LABLOG entry #56) decides the
+    /// eligible frames on the truncated context, and
+    /// the rest waits for the retro.
     private func p12Decide(_ i: Int, tokens: [P8Token],
                            commaBefore: Set<Int>,
                            terminated: Bool) -> P12Verdict {
@@ -8616,21 +8700,34 @@ class KeyboardViewController: UIInputViewController {
                                    n: j.fn == "sg" ? "pl" : "sg")
         }
         if fw != typedForm { return .silent }
-        if i + 1 >= folds.count && !terminated { return .wait }
-        let ev = p12Evaluate(i, folds: folds, judge: j)
-        guard p12Gate(i, folds: folds, judge: j, variant: variant,
-                      af: ev.af, tf: ev.tf, daf: ev.daf, dtf: ev.dtf,
-                      naf: ev.naf, ntf: ev.ntf,
-                      commaBefore: commaBefore) else { return .silent }
+        if i + 1 >= folds.count && !terminated {
+            // v0.80i (LABLOG entry #56): the forward
+            // road — eligible frames decide at the
+            // adjective's own completion; a forward
+            // refusal still waits for the retro's
+            // full gate with the next word typed.
+            guard p12ForwardGate(i, folds: folds, judge: j,
+                                 variant: variant,
+                                 commaBefore: commaBefore)
+            else { return .wait }
+        } else {
+            let ev = p12Evaluate(i, folds: folds, judge: j)
+            guard p12Gate(i, folds: folds, judge: j, variant: variant,
+                          af: ev.af, tf: ev.tf, daf: ev.daf, dtf: ev.dtf,
+                          naf: ev.naf, ntf: ev.ntf,
+                          commaBefore: commaBefore) else { return .silent }
+        }
         let prev1 = i > 0 ? folds[i - 1] : nil
         if p12Blocked(fw: fw, prev1: prev1, frame: j.frame) { return .silent }
         let surface = pairRankES[j.agreeForm].map { WordLists.es[$0] } ?? j.agreeForm
         return .fire(patternCapitalise(surface, like: tokens[i].surf))
     }
 
-    /// Pattern 12's forward road: decidable only when
-    /// the terminator makes the next-token guards read
-    /// END for real; the rest defers to the retro.
+    /// Pattern 12's forward road: the eligible frames
+    /// decide at the adjective's own completion
+    /// (v0.80i, LABLOG entry #56); the rest defers to
+    /// the retro, and a terminator makes every frame
+    /// decidable through the full gate.
     private func pattern12Forward(prev: [String], typed w: String,
                                   punct: Character?) -> String? {
         p12StashedFrameKey = nil
@@ -8651,6 +8748,50 @@ class KeyboardViewController: UIInputViewController {
                                              frame: j.frame)
         }
         return surface
+    }
+
+    /// v0.80i (LABLOG entry #56): the bkanco
+    /// agreement rescue — ED's margin refusal whose
+    /// best candidate f is an adjective-family form
+    /// beating the runner-up by >= 2.0, where the
+    /// frame demands a flip and the forward gate
+    /// passes on f: the frame fit is the tie-break
+    /// evidence ED lacked (casa+blanca 313 vs
+    /// casa+banco 0), so the agreeing sibling fires
+    /// directly. A2 requires the adjacent strong
+    /// head; A5 is excluded. R-bench 6,146 right /
+    /// 30 other; W-bench 0/258,952; diary guard
+    /// exactly bkanco>blanca. Channel PT with the
+    /// p12 frame key (undo blacklists the frame).
+    private func p12AgreementRescue(for w: String,
+                                    outcome v: EDOutcome) -> String? {
+        guard v.gap >= 2.0, let f = v.winnerFold,
+              let fam = BigramData.p12Fam[f] else { return nil }
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.hasSuffix(w) else { return nil }
+        let info = p11Info(ctx)
+        guard let last = info.tokens.last, last.surf == w else { return nil }
+        let i = info.tokens.count - 1
+        var folds = info.tokens.map { $0.fold }
+        folds[i] = f
+        guard let j = p12Judge(i, folds: folds),
+              j.agreeForm != f else { return nil }
+        if j.frame == "A5" { return nil }
+        if j.frame == "A2",
+           !(j.strong && i >= 1 && j.nounprev == folds[i - 1]) {
+            return nil
+        }
+        let variant = (j.kind == "oa" && fam.n == j.fn) ? "gflip" : "nflip"
+        guard p12ForwardGate(i, folds: folds, judge: j,
+                             variant: variant,
+                             commaBefore: info.commaBefore)
+        else { return nil }
+        let prev1 = i > 0 ? folds[i - 1] : nil
+        if p12Blocked(fw: f, prev1: prev1, frame: j.frame) { return nil }
+        p12StashedFrameKey = p12FrameKey(fw: f, prev1: prev1,
+                                         frame: j.frame)
+        let surface = pairRankES[j.agreeForm].map { WordLists.es[$0] } ?? j.agreeForm
+        return patternCapitalise(surface, like: w)
     }
 
     /// Pattern 12's retro: the sentence's first
