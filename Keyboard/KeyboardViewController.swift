@@ -187,7 +187,7 @@ class KeyboardViewController: UIInputViewController {
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
     private let appVersionShort = "v0.80i"
-    private let versionMarker = "MyKeys v0.80i Espacio"
+    private let versionMarker = "MyKeys v0.81i Altos"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -1957,6 +1957,39 @@ class KeyboardViewController: UIInputViewController {
                     pendingPatternFrame = retro12.frameKey
                     if retro12.prevIsCandidate {
                         lastCompletedWord = retro12.diaryFinal
+                    }
+                    retroFired = true
+                }
+                // v0.81i (LABLOG entry #57): the
+                // narrative register — a sentence-
+                // initial paradigm twin re-judged
+                // when its determiner lands.
+                if !retroFired, let retroReg = narrativeRegisterRetro(typed: w, punct: punct) {
+                    retroDiary = (typed: retroReg.diaryTyped, final: retroReg.diaryFinal)
+                    pendingUndo = (original: retroReg.original,
+                                   corrected: retroReg.corrected)
+                    pendingUndoForms = nil
+                    pendingPairKey = nil
+                    pendingPatternFrame = retroReg.frameKey
+                    if retroReg.prevIsCandidate {
+                        lastCompletedWord = retroReg.diaryFinal
+                    }
+                    retroFired = true
+                }
+                // v0.81i (LABLOG entry #57): the
+                // len-3 deep-junk arbitration —
+                // mos-class junk re-judged with
+                // its next word typed.
+                if !retroFired, let retroMos = mosArbitrationRetro(typed: w, punct: punct) {
+                    diaryRetroLine(typed: retroMos.diaryTyped, final: retroMos.diaryFinal,
+                                   kind: .fix(.sh))
+                    pendingUndo = (original: retroMos.original,
+                                   corrected: retroMos.corrected)
+                    pendingUndoForms = nil
+                    pendingPairKey = nil
+                    pendingPatternFrame = retroMos.frameKey
+                    if retroMos.prevIsCandidate {
+                        lastCompletedWord = retroMos.diaryFinal
                     }
                     retroFired = true
                 }
@@ -8469,13 +8502,13 @@ class KeyboardViewController: UIInputViewController {
                         stem: fam.stem, kind: fam.kind, fg: fg, fn: fn)
     }
 
-    /// The lab's gate: guards first (solo adverb,
-    /// comma vocative, list/next-noun, verbish-next),
-    /// then the frame's fit roads.
-    private func p12Gate(_ i: Int, folds: [String], judge j: P12Judge,
-                         variant: String, af: Int, tf: Int, daf: Int,
-                         dtf: Int, naf: Int, ntf: Int,
-                         commaBefore: Set<Int>) -> Bool {
+    /// The lab's gate guards (solo adverb, comma
+    /// vocative, list/next-noun, verbish-next),
+    /// shared by the gate's fit roads and the
+    /// licensor road (v0.81i, LABLOG entry #57).
+    private func p12GateGuards(_ i: Int, folds: [String],
+                               judge j: P12Judge, variant: String,
+                               commaBefore: Set<Int>) -> Bool {
         let fw = folds[i]
         let nxt = i + 1 < folds.count ? folds[i + 1] : "END"
         if j.stem == "sol" && (BigramData.p12Clitics.contains(nxt)
@@ -8508,6 +8541,81 @@ class KeyboardViewController: UIInputViewController {
             }
             if p12Verbish(nxt) { return false }
         }
+        return true
+    }
+
+    /// v0.81i (LABLOG entry #57): plural-subject
+    /// evidence for the licensor road — a plural
+    /// copula form, a plural subject pronoun, or
+    /// a plural subject noun.
+    private func p12Licensor(_ i: Int, folds: [String],
+                             judge j: P12Judge) -> Bool {
+        let plCop: Set<String> = ["son", "estan", "eran", "estaban",
+            "fueron", "seran", "estaran", "sean", "esten",
+            "somos", "estamos"]
+        if i >= 1, plCop.contains(folds[i - 1]) { return true }
+        if j.frame == "A4pron", let ev = j.evPron,
+           ["ellos", "ellas", "nosotros", "nosotras",
+            "vosotros"].contains(ev) {
+            return true
+        }
+        if j.frame == "A4noun", let np = j.nounprev {
+            if p12NounGN(np)?.n == "pl" { return true }
+            if np.hasSuffix("s") { return true }
+        }
+        return false
+    }
+
+    /// v0.81i (LABLOG entry #57): the licensor
+    /// retro road — A4 number flips the fit gate
+    /// blocks (af < 10 or af < 10*tf) fire when
+    /// plural-subject evidence stands behind them
+    /// and the agreeing form's fit clears af >= 5
+    /// and af >= 2*tf, behind the gate's guards
+    /// plus the licensor's own next-token guards
+    /// (next is not que, not de, not a noun; the
+    /// typed form is not a strong noun). Retro
+    /// and sweep only: forward, the same evidence
+    /// priced below the bar. R1,090/W4 p.9963.
+    /// "los ninos son bajo" stays silent (fit
+    /// son->bajos 10 vs son->bajo 11 — the
+    /// preposition pollutes the typed fit).
+    private func p12LicensorRoad(_ i: Int, folds: [String],
+                                 judge j: P12Judge, variant: String,
+                                 af: Int, tf: Int,
+                                 commaBefore: Set<Int>) -> Bool {
+        guard variant == "nflip",
+              ["A4pron", "A4noun", "A4impl"].contains(j.frame)
+        else { return false }
+        guard p12GateGuards(i, folds: folds, judge: j,
+                            variant: variant,
+                            commaBefore: commaBefore) else { return false }
+        guard p12Licensor(i, folds: folds, judge: j) else { return false }
+        guard af >= 5 && af >= 2 * max(tf, 1) else { return false }
+        let nxt = i + 1 < folds.count ? folds[i + 1] : "END"
+        if nxt == "que" || nxt == "de" { return false }
+        if i + 1 < folds.count, p12NounGN(nxt) != nil,
+           (pairRankES[nxt] ?? Int.max) <= 20000 {
+            return false
+        }
+        if let ng = BigramData.p12NounG[folds[i]], ng.tot >= 300 {
+            return false
+        }
+        return true
+    }
+
+    /// The lab's gate: guards first (solo adverb,
+    /// comma vocative, list/next-noun, verbish-next),
+    /// then the frame's fit roads.
+    private func p12Gate(_ i: Int, folds: [String], judge j: P12Judge,
+                         variant: String, af: Int, tf: Int, daf: Int,
+                         dtf: Int, naf: Int, ntf: Int,
+                         commaBefore: Set<Int>) -> Bool {
+        guard p12GateGuards(i, folds: folds, judge: j,
+                            variant: variant,
+                            commaBefore: commaBefore) else { return false }
+        let fw = folds[i]
+        let nxt = i + 1 < folds.count ? folds[i + 1] : "END"
         let persondom = BigramData.p12FamMeta[j.stem]?.persondom ?? false
         switch j.frame {
         case "A1", "A1c":
@@ -8651,7 +8759,17 @@ class KeyboardViewController: UIInputViewController {
             && variant != "nflip" { return false }
         guard ["A1", "A2", "A5", "A4impl", "A4noun",
                "A4pron"].contains(j.frame) else { return false }
-        if (BigramData.p12FamMeta[j.stem]?.verbish ?? false)
+        // v0.81i (LABLOG entry #57): the A4 copula
+        // frames are exempt from the verbishMeta
+        // exclusion too — after a copula the verb
+        // reading is ungrammatical, the same argument
+        // that scoped the paradigm exclusion to the
+        // attributive frames. "ellos son alto" was
+        // blocked by verbishMeta alone (stem alt,
+        // altar 1sg) although judge and gate both
+        // passed. Forward R841,613/W181 p.9998.
+        let a4Frame = ["A4impl", "A4noun", "A4pron"].contains(j.frame)
+        if ((BigramData.p12FamMeta[j.stem]?.verbish ?? false) && !a4Frame)
             || j.stem == "sol" { return false }
         if ["A1", "A2", "A5"].contains(j.frame),
            BigramData.p12VerbForms.contains(folds[i]) {
@@ -8712,10 +8830,20 @@ class KeyboardViewController: UIInputViewController {
             else { return .wait }
         } else {
             let ev = p12Evaluate(i, folds: folds, judge: j)
-            guard p12Gate(i, folds: folds, judge: j, variant: variant,
-                          af: ev.af, tf: ev.tf, daf: ev.daf, dtf: ev.dtf,
-                          naf: ev.naf, ntf: ev.ntf,
-                          commaBefore: commaBefore) else { return .silent }
+            if !p12Gate(i, folds: folds, judge: j, variant: variant,
+                        af: ev.af, tf: ev.tf, daf: ev.daf, dtf: ev.dtf,
+                        naf: ev.naf, ntf: ev.ntf,
+                        commaBefore: commaBefore) {
+                // v0.81i (LABLOG entry #57): the
+                // licensor retro road — plural-
+                // subject evidence releases the A4
+                // number flips the fit gate blocks.
+                guard p12LicensorRoad(i, folds: folds, judge: j,
+                                      variant: variant,
+                                      af: ev.af, tf: ev.tf,
+                                      commaBefore: commaBefore)
+                else { return .silent }
+            }
         }
         let prev1 = i > 0 ? folds[i - 1] : nil
         if p12Blocked(fw: fw, prev1: prev1, frame: j.frame) { return .silent }
@@ -8832,6 +8960,184 @@ class KeyboardViewController: UIInputViewController {
         return nil
     }
 
+    /// v0.81i (LABLOG entry #57): the narrative
+    /// register judge — a sentence-initial
+    /// paradigm twin (fallo class) fires its
+    /// preterite when the determiner next lands,
+    /// the surface-fit gate separates the
+    /// surfaces (ft >= 5 and ft >= 3*fp: "Fallo
+    /// el examen" is narrative, "fallo siempre"
+    /// is 1sg present — fold-level fit cannot
+    /// separate them, both surfaces share one
+    /// fold), and the previous sentence carries
+    /// an attested preterite twin surface (the
+    /// chain). Exclusions: the closed function
+    /// set plus salvo, strong-noun folds. é
+    /// R330/W1 p.9970, ó R233/W5 p.9790. An
+    /// isolated sentence (no chain) stays
+    /// chip-road by design — the paradigm-twin
+    /// chip offers the twin.
+    private func registerVerdict(tokens: [P8Token],
+                                 ctx: String) -> String? {
+        guard tokens.count >= 2 else { return nil }
+        let tok0 = tokens[0]
+        let fw = tok0.fold
+        guard let twin = BigramData.paradigmTwin[fw] else { return nil }
+        let capTwin = twin.prefix(1).uppercased() + twin.dropFirst()
+        guard tok0.surf != twin, tok0.surf != capTwin else { return nil }
+        guard !BigramData.regExclusions.contains(fw) else { return nil }
+        if let ng = BigramData.p12NounG[fw], ng.tot >= 300 { return nil }
+        guard !noCorrect.contains(fw) else { return nil }
+        guard !personal.contains(where: { fold($0) == fw }) else { return nil }
+        let nxt = tokens[1].fold
+        guard BigramData.regDet.contains(nxt) else { return nil }
+        guard let sf = BigramData.regSfit[fw + "\u{1}" + nxt],
+              sf.ft >= 5, sf.ft >= 3 * max(sf.fp, 1) else { return nil }
+        guard tok0.start > 0 else { return nil }
+        let chars = Array(ctx)
+        // The previous sentence: p8Sentence reads
+        // the unterminated tail, so the boundary
+        // terminator comes off first or the tail
+        // reads empty.
+        var prevEnd = tok0.start
+        while prevEnd > 0
+                && " .?!…¿¡\n".contains(chars[prevEnd - 1]) {
+            prevEnd -= 1
+        }
+        guard prevEnd > 0 else { return nil }
+        let prevCtx = String(chars[..<prevEnd])
+        let (prevTokens, _, _) = p8Sentence(prevCtx)
+        let chained = prevTokens.contains { t in
+            guard let tw = BigramData.paradigmTwin[t.fold] else { return false }
+            return t.surf == tw
+                || t.surf == tw.prefix(1).uppercased() + tw.dropFirst()
+        }
+        guard chained else { return nil }
+        guard !patternBlacklist.contains("reg\u{1}" + fw + "\u{1}" + nxt),
+              !patternBlacklist.contains("\u{1}" + fw) else { return nil }
+        return patternCapitalise(twin, like: tok0.surf)
+    }
+
+    /// The register's retro: the sentence-initial
+    /// twin re-judged when its determiner lands
+    /// (and at any later completion whose retro
+    /// slot is free, as pattern 12's retro does).
+    private func narrativeRegisterRetro(typed w: String, punct: Character?)
+        -> (original: String, corrected: String, frameKey: String,
+            diaryTyped: String, diaryFinal: String,
+            prevIsCandidate: Bool)? {
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.hasSuffix(w) else { return nil }
+        let info = p11Info(ctx)
+        guard info.tokens.count >= 2,
+              info.tokens.last?.surf == w else { return nil }
+        guard let surface = registerVerdict(tokens: info.tokens,
+                                            ctx: ctx) else { return nil }
+        let tok = info.tokens[0]
+        let chars = Array(ctx)
+        let suffix = String(chars[tok.end...])
+        for _ in 0..<(chars.count - tok.start) {
+            textDocumentProxy.deleteBackward()
+        }
+        textDocumentProxy.insertText(surface + suffix)
+        localWord = w
+        return (original: tok.surf + suffix,
+                corrected: surface + suffix,
+                frameKey: "reg\u{1}" + tok.fold + "\u{1}"
+                    + info.tokens[1].fold,
+                diaryTyped: tok.surf, diaryFinal: surface,
+                prevIsCandidate: info.tokens.count == 2)
+    }
+
+    /// v0.81i (LABLOG entry #57): the len-3
+    /// deep-junk arbitration — a len-3 typed
+    /// form the lists carry only as junk (ES
+    /// rank >= 20,000 or absent: mos at 38,116)
+    /// is judged over the closed 32-word
+    /// function set within edit cost 2.5,
+    /// scored by DEEP40 fit on both sides; the
+    /// winner fires iff it beats the runner-up
+    /// by >= 10 and one side attests >= 10.
+    /// p.996-.998, recall .96. The cost gate is
+    /// load-bearing: without it los/mas
+    /// outscore mis in possessive frames.
+    /// "mos libros" -> mis, "mos vamos" -> nos;
+    /// "mos no lo cambio" arbitrates to nos
+    /// (grammatically valid — undo teaches).
+    private func mosJudge(tokens: [P8Token], i: Int) -> String? {
+        let tok = tokens[i]
+        let fw = tok.fold
+        guard fw.count == 3, tok.surf.count == 3 else { return nil }
+        guard !BigramData.func32.contains(fw) else { return nil }
+        if tok.surf == tok.surf.uppercased(),
+           tok.surf != tok.surf.lowercased() { return nil }
+        if let r = pairRankES[fw], r < 20000 { return nil }
+        guard !noCorrect.contains(fw) else { return nil }
+        guard !foldedSeeds.contains(fw) else { return nil }
+        guard !personal.contains(where: { fold($0) == fw }) else { return nil }
+        for (surface, count) in learned
+        where count >= 2 && fold(surface) == fw { return nil }
+        let prev = i > 0 ? tokens[i - 1].fold : nil
+        let nxt = i + 1 < tokens.count ? tokens[i + 1].fold : nil
+        var scored: [(f: String, s: Int, att: Int)] = []
+        for f in BigramData.func32 {
+            guard let cost = editCostOne(fw, f), cost <= 2.5 else { continue }
+            let lp = prev.map { BigramData.deep40Count($0, f) } ?? 0
+            let rn = nxt.map { BigramData.deep40Count(f, $0) } ?? 0
+            scored.append((f, lp + rn, max(lp, rn)))
+        }
+        guard let best = scored.max(by: { $0.s < $1.s }) else { return nil }
+        let second = scored.filter { $0.f != best.f }
+            .map { $0.s }.max() ?? 0
+        guard best.s - second >= 10, best.att >= 10 else { return nil }
+        let frameKey = "mos\u{1}" + fw + "\u{1}" + (prev ?? "")
+            + "\u{1}" + best.f
+        guard !patternBlacklist.contains(frameKey),
+              !patternBlacklist.contains((prev ?? "") + "\u{1}" + fw)
+        else { return nil }
+        let surface = pairRankES[best.f].map { WordLists.es[$0] } ?? best.f
+        return patternCapitalise(surface, like: tok.surf)
+    }
+
+    /// The mos arbitration's retro: the junk
+    /// token re-judged with its next word typed;
+    /// at the sweep the sentence-final token is
+    /// judged too (next reads END, the previous
+    /// side alone attests).
+    private func mosArbitrationRetro(typed w: String, punct: Character?,
+                                     terminated: Bool = false)
+        -> (original: String, corrected: String, frameKey: String,
+            diaryTyped: String, diaryFinal: String,
+            prevIsCandidate: Bool)? {
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.hasSuffix(w) else { return nil }
+        let info = p11Info(ctx)
+        guard info.tokens.count >= 2,
+              info.tokens.last?.surf == w else { return nil }
+        let last = terminated ? info.tokens.count
+            : info.tokens.count - 1
+        for i in 0..<last {
+            guard let surface = mosJudge(tokens: info.tokens, i: i)
+            else { continue }
+            let tok = info.tokens[i]
+            let chars = Array(ctx)
+            let suffix = String(chars[tok.end...])
+            for _ in 0..<(chars.count - tok.start) {
+                textDocumentProxy.deleteBackward()
+            }
+            textDocumentProxy.insertText(surface + suffix)
+            localWord = w
+            return (original: tok.surf + suffix,
+                    corrected: surface + suffix,
+                    frameKey: "mos\u{1}" + tok.fold + "\u{1}"
+                        + (i > 0 ? info.tokens[i - 1].fold : "")
+                        + "\u{1}" + fold(surface),
+                    diaryTyped: tok.surf, diaryFinal: surface,
+                    prevIsCandidate: i == info.tokens.count - 2)
+        }
+        return nil
+    }
+
     /// v0.77i (LABLOG entry #53): the sentence-
     /// end sweep — the double-space ". " path
     /// and the return key end a sentence
@@ -8894,6 +9200,12 @@ class KeyboardViewController: UIInputViewController {
             noteFire(preCount: pre.count, originalCount: r12.original.count)
         }
         pre = textDocumentProxy.documentContextBeforeInput ?? ""
+        if let rReg = narrativeRegisterRetro(typed: w, punct: ".") {
+            diaryRetroLine(typed: rReg.diaryTyped, final: rReg.diaryFinal)
+            frames.append(rReg.frameKey)
+            noteFire(preCount: pre.count, originalCount: rReg.original.count)
+        }
+        pre = textDocumentProxy.documentContextBeforeInput ?? ""
         if let ly = lockYieldRetro(typed: w, punct: ".") {
             diaryRetroLine(typed: ly.diaryTyped, final: ly.diaryFinal, kind: .fix(.ed))
             forms.append(ly.fold)
@@ -8904,6 +9216,13 @@ class KeyboardViewController: UIInputViewController {
             diaryRetroLine(typed: tf.diaryTyped, final: tf.diaryFinal, kind: .fix(.tf))
             forms.append(tf.fold)
             noteFire(preCount: pre.count, originalCount: tf.original.count)
+        }
+        pre = textDocumentProxy.documentContextBeforeInput ?? ""
+        if let rMos = mosArbitrationRetro(typed: w, punct: ".", terminated: true) {
+            diaryRetroLine(typed: rMos.diaryTyped, final: rMos.diaryFinal,
+                           kind: .fix(.sh))
+            frames.append(rMos.frameKey)
+            noteFire(preCount: pre.count, originalCount: rMos.original.count)
         }
         // The last word's own deferred verdicts,
         // terminated.
@@ -10257,6 +10576,18 @@ class KeyboardViewController: UIInputViewController {
             if lower == fp, let ct = BigramData.twinClass[fp] {
                 twin = ct
                 classTwin = true
+            } else if lower == fp, let pt = BigramData.paradigmTwin[fp] {
+                // v0.81i (LABLOG entry #57): the
+                // paradigm-twin table — 2,735 folds
+                // (fallo/fallo\u0301 class) whose preterite
+                // twin no list attests, so the synth
+                // path below never reached them
+                // (longerExists: fallos). The table
+                // entry is the known-word exemption:
+                // the twin rides as a chip at 61.5,
+                // under the plain form — chips never
+                // auto-fire, the human is the margin.
+                twin = pt
             } else if prefix.count >= 4,
                       let last = lower.last, "aeiou".contains(last) {
                 let longerExists = dictFolded.contains {
@@ -11252,6 +11583,10 @@ class KeyboardViewController: UIInputViewController {
         var twins = Set<String>()
         for s in foldedSiblings[fw] ?? [] where s != w { twins.insert(s) }
         if let t = BigramData.twinClass[fw], t != w { twins.insert(t) }
+        // v0.81i (LABLOG entry #57): the paradigm
+        // twins join the tap-word twin set — a
+        // tapped "fallo" offers falló.
+        if let t = BigramData.paradigmTwin[fw], t != w { twins.insert(t) }
         if let t = tildePatch(for: w, folded: fw), t != w { twins.insert(t) }
         if let t = tildeFix(for: w, folded: fw), t != w { twins.insert(t) }
         if let pair = BigramData.twinPairs[fw] {

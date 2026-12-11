@@ -812395,4 +812395,4657 @@ vote
 zarpe
 """
 
+
+    /// v0.81i (LABLOG entry #57): the paradigm-twin
+    /// table — 2,735 folds whose accented preterite
+    /// twin (fallo/falló class) is absent from the
+    /// ES surfaces, twinClass and pattern6A, so
+    /// neither the bar synth (longerExists blocks
+    /// it: fallos) nor the tap-word twin set could
+    /// offer the twin. Read by the bar synth (a
+    /// classTwin-equivalent known-word exemption
+    /// from longerExists, priced as a chip), the
+    /// tap-word twins, and the narrative-register
+    /// judge. Chips never auto-fire; the register
+    /// judge carries its own gates.
+    static let paradigmTwin: [String: String] = {
+        var m: [String: String] = [:]
+        for line in paradigmTwinRaw.split(separator: "\n") {
+            let p = line.split(separator: " ")
+            if p.count == 2 {
+                m[String(p[0])] = String(p[1])
+            }
+        }
+        return m
+    }()
+
+    /// v0.81i (LABLOG entry #57): the narrative
+    /// register's surface-fit substrate — 1,829
+    /// (fold, next) pairs carrying the accented
+    /// surface's bigram count (ft) against the
+    /// plain surface's (fp) after the determiner
+    /// next. The gate ft >= 5 and ft >= 3*fp is
+    /// what separates "Fallo el examen" (preterite
+    /// narrative) from "fallo siempre" (1sg present):
+    /// fold-level fit cannot, both surfaces share
+    /// one fold.
+    static let regSfit: [String: (ft: Int, fp: Int)] = {
+        var m: [String: (ft: Int, fp: Int)] = [:]
+        for line in regSfitRaw.split(separator: "\n") {
+            let p = line.split(separator: " ")
+            if p.count == 4, let ft = Int(p[2]), let fp = Int(p[3]) {
+                m[String(p[0]) + "\u{1}" + String(p[1])] = (ft, fp)
+            }
+        }
+        return m
+    }()
+
+    /// v0.81i (LABLOG entry #57): the register
+    /// judge's determiner-next set (the lab's
+    /// DET_POSS: the DET_GN determiners plus the
+    /// possessives and the contractions al/del/de).
+    static let regDet: Set<String> =
+        Set(p12DetGN.keys).union(["mi", "tu", "su", "mis",
+                                  "tus", "sus", "al", "del", "de"])
+
+    /// v0.81i (LABLOG entry #57): the register
+    /// judge's closed exclusions — demonstratives,
+    /// prepositions and imperative shapes whose
+    /// plain reading is the word itself, plus
+    /// salvo (the preposition homograph the W
+    /// audit surfaced). Strong-noun folds
+    /// (p12NounG tot >= 300) are excluded by the
+    /// judge itself.
+    static let regExclusions: Set<String> = [
+        "este", "esta", "esto", "ese", "esa", "eso",
+        "entre", "sobre", "ante", "bajo", "desde",
+        "hacia", "hasta", "segun", "contra", "durante",
+        "mediante", "tras", "dame", "vete", "dime",
+        "mira", "oye", "espera", "perdone", "disculpe",
+        "continue", "sigue", "vamos", "ven", "sal", "salvo",
+    ]
+
+    /// v0.81i (LABLOG entry #57): the closed
+    /// 32-word len-3 function set the mos
+    /// arbitration judges over (possessives,
+    /// pronouns, prepositions, determiners,
+    /// auxiliaries) — the only winners the len-3
+    /// deep-junk yield may crown.
+    static let func32: Set<String> = [
+        "asi", "aun", "con", "del", "era", "esa", "ese", "eso",
+        "fue", "hay", "hoy", "las", "les", "los", "mal", "mas",
+        "mis", "muy", "nos", "por", "que", "sin", "son", "soy",
+        "sus", "tan", "tus", "una", "uno", "van", "vas", "voy",
+    ]
+
+    private static let paradigmTwinRaw = """
+abandonado abandonadó
+abandonase abandonasé
+ablandado ablandadó
+ablande ablandé
+abofeteado abofeteadó
+abogado abogadó
+abonado abonadó
+abono abonó
+abordado abordadó
+abordo abordó
+abortado abortadó
+aborte aborté
+aborto abortó
+abrazado abrazadó
+abrazo abrazó
+abreviado abreviadó
+abrigado abrigadó
+abrigo abrigó
+abrochado abrochadó
+abroche abroché
+abrumado abrumadó
+abucheo abucheó
+abusado abusadó
+abuso abusó
+acabado acabadó
+acabase acabasé
+acampado acampadó
+acaparado acaparadó
+acariciado acariciadó
+acaricie acaricié
+acaricio acarició
+acarreado acarreadó
+acarreo acarreó
+acato acató
+acceso accesó
+accionado accionadó
+acechado acechadó
+acecho acechó
+acelerado aceleradó
+acentuado acentuadó
+aceptado aceptadó
+aceptase aceptasé
+acepto aceptó
+acercado acercadó
+acercase acercasé
+acertado acertadó
+aclamado aclamadó
+aclarado aclaradó
+acomodado acomodadó
+acomode acomodé
+acomodo acomodó
+acompanado acompanadó
+acompanare acompanaré
+acompanase acompanasé
+acompane acompané
+acompano acompanó
+acondicionado acondicionadó
+aconsejado aconsejadó
+aconsejo aconsejó
+acoplado acopladó
+acople acoplé
+acordado acordadó
+acordonado acordonadó
+acorralado acorraladó
+acortado acortadó
+acosado acosadó
+acoso acosó
+acostado acostadó
+acostumbrado acostumbradó
+acostumbro acostumbró
+acribillado acribilladó
+activado activadó
+activo activó
+actuado actuadó
+actualizado actualizadó
+acuchillado acuchilladó
+acumulado acumuladó
+acunado acunadó
+acuno acunó
+acusado acusadó
+adaptado adaptadó
+adelantado adelantadó
+adelante adelanté
+adelanto adelantó
+adelgazado adelgazadó
+adiestrado adiestradó
+adivinado adivinadó
+adivino adivinó
+adjudicado adjudicadó
+adjunto adjuntó
+administrado administradó
+administro administró
+admirado admiradó
+admiro admiró
+adoptado adoptadó
+adorado adoradó
+adornado adornadó
+adorno adornó
+adoro adoró
+adulado aduladó
+adulterado adulteradó
+adultero adulteró
+afectado afectadó
+afectase afectasé
+afecto afectó
+afeitado afeitadó
+afeito afeitó
+aferrado aferradó
+aferro aferró
+afilado afiladó
+afinado afinadó
+afirmado afirmadó
+aflojado aflojadó
+afrontado afrontadó
+agachado agachadó
+agarrado agarradó
+agasajo agasajó
+agendado agendadó
+agitado agitadó
+agobiado agobiadó
+agobie agobié
+agobio agobió
+agotado agotadó
+agradado agradadó
+agrado agradó
+agrandado agrandadó
+agravado agravadó
+agregado agregadó
+agrupado agrupadó
+aguado aguadó
+aguantado aguantadó
+aguanto aguantó
+aguarde aguardé
+aguardo aguardó
+agujereado agujereadó
+ahogado ahogadó
+ahorcado ahorcadó
+ahorrado ahorradó
+ahorro ahorró
+ahumado ahumadó
+ahuyentado ahuyentadó
+aireado aireadó
+aislado aisladó
+ajustado ajustadó
+ajusto ajustó
+alabado alabadó
+alabe alabé
+alabo alabó
+alardeo alardeó
+alargado alargadó
+alarmado alarmadó
+alarme alarmé
+albergado albergadó
+albergo albergó
+alborotado alborotadó
+alboroto alborotó
+alcanzado alcanzadó
+alcanze alcanzé
+alegado alegadó
+alegrado alegradó
+alegre alegré
+alegro alegró
+alejado alejadó
+alentado alentadó
+alertado alertadó
+aleteo aleteó
+alienado alienadó
+alimentado alimentadó
+alimento alimentó
+alineado alineadó
+alisado alisadó
+alise alisé
+alistado alistadó
+aliviado aliviadó
+alivie alivié
+alivio alivió
+allanado allanadó
+almacenado almacenadó
+almorzado almorzadó
+alojado alojadó
+alquilado alquiladó
+alte alté
+alterado alteradó
+alterne alterné
+alterno alternó
+alto altó
+alucinado alucinadó
+alucino alucinó
+alumbrado alumbradó
+alumbre alumbré
+alzado alzadó
+amamantado amamantadó
+amanado amanadó
+amane amané
+amano amanó
+amargado amargadó
+amargo amargó
+amarrado amarradó
+amasado amasadó
+amase amasé
+amenazado amenazadó
+amontonado amontonadó
+amordazado amordazadó
+amortiguado amortiguadó
+ampliado ampliadó
+amplie amplié
+amplificado amplificadó
+amplio amplió
+amputado amputadó
+amueblado amuebladó
+analizado analizadó
+anclado ancladó
+andado andadó
+ande andé
+ando andó
+anestesiado anestesiadó
+angulo anguló
+anhelado anheladó
+anhelo anheló
+animado animadó
+aniquilado aniquiladó
+anorado anoradó
+anoro anoró
+anotado anotadó
+ansiado ansiadó
+ansio ansió
+anticipado anticipadó
+anticipo anticipó
+anulado anuladó
+anunciado anunciadó
+anuncio anunció
+apaciguado apaciguadó
+apagado apagadó
+apaleado apaleadó
+apanado apanadó
+apanare apanaré
+apane apané
+apano apanó
+aparcado aparcadó
+aparente aparenté
+aparento aparentó
+apartado apartadó
+apelado apeladó
+apelo apeló
+apestado apestadó
+apeste apesté
+apesto apestó
+apilado apiladó
+aplace aplacé
+aplastado aplastadó
+aplazado aplazadó
+aplazo aplazó
+aplicado aplicadó
+aporreado aporreadó
+aportado aportadó
+apostado apostadó
+apoyado apoyadó
+apoyo apoyó
+apreciado apreciadó
+aprecio apreció
+apresado apresadó
+apresurado apresuradó
+apretado apretadó
+aprobado aprobadó
+aprovechado aprovechadó
+aproximado aproximadó
+aproxime aproximé
+apunalado apunaladó
+apunalare apunalaré
+apunale apunalé
+apunalo apunaló
+apuntado apuntadó
+apuntale apuntalé
+apuntalo apuntaló
+apunto apuntó
+apurado apuradó
+apure apuré
+apuro apuró
+aranado aranadó
+arane arané
+arano aranó
+arbitro arbitró
+archivado archivadó
+archive archivé
+archivo archivó
+argumentado argumentadó
+argumento argumentó
+armado armadó
+arrancado arrancadó
+arrasado arrasadó
+arrastrado arrastradó
+arrastrase arrastrasé
+arrebatado arrebatadó
+arrebato arrebató
+arreglado arregladó
+arreglase arreglasé
+arreglo arregló
+arrendado arrendadó
+arreo arreó
+arrestado arrestadó
+arresto arrestó
+arribado arribadó
+arribe arribé
+arribo arribó
+arriesgado arriesgadó
+arrio arrió
+arrodillado arrodilladó
+arrodille arrodillé
+arrojado arrojadó
+arrollado arrolladó
+arropado arropadó
+arrope arropé
+arrugado arrugadó
+arruinado arruinadó
+articulado articuladó
+articulo articuló
+asaltado asaltadó
+asalto asaltó
+aseado aseadó
+asegurado aseguradó
+asegurase asegurasé
+aseguro aseguró
+asentado asentadó
+aseo aseó
+asesinado asesinadó
+asesino asesinó
+asesorado asesoradó
+asesore asesoré
+asfixiado asfixiadó
+asfixie asfixié
+asignado asignadó
+asimilado asimiladó
+asociado asociadó
+asocie asocié
+asocio asoció
+asomado asomadó
+asombrado asombradó
+asombre asombré
+asombro asombró
+asomo asomó
+aspirado aspiradó
+aspire aspiré
+aspiro aspiró
+asustado asustadó
+atacado atacadó
+atacase atacasé
+atajo atajó
+atascado atascadó
+atasco atascó
+atemorizado atemorizadó
+atentado atentadó
+atente atenté
+atento atentó
+atenuado atenuadó
+aterrizado aterrizadó
+aterrorizado aterrorizadó
+atesorado atesoradó
+atesoro atesoró
+atestiguado atestiguadó
+atormentado atormentadó
+atormente atormenté
+atornillado atornilladó
+atracado atracadó
+atraco atracó
+atragantado atragantadó
+atragante atraganté
+atrapado atrapadó
+atrasado atrasadó
+atraso atrasó
+atravesado atravesadó
+atropellado atropelladó
+aumentado aumentadó
+aumento aumentó
+autentico autenticó
+autografiado autografiadó
+autorizado autorizadó
+auxilio auxilió
+avalado avaladó
+avanzado avanzadó
+aventurado aventuradó
+avergonzado avergonzadó
+averiguado averiguadó
+averiguase averiguasé
+averigue averigué
+avisado avisadó
+aviso avisó
+avistado avistadó
+avivado avivadó
+ayudado ayudadó
+ayudase ayudasé
+ayude ayudé
+ayuno ayunó
+azotado azotadó
+babe babé
+babeo babeó
+bailado bailadó
+bailo bailó
+bajado bajadó
+bajase bajasé
+bajo bajó
+balanceado balanceadó
+balancee balanceé
+balanceo balanceó
+balbuceo balbuceó
+balto baltó
+banado banadó
+banare banaré
+bando bandó
+bane bané
+basado basadó
+base basé
+basho bashó
+bastado bastadó
+bateado bateadó
+bateo bateó
+bautizado bautizadó
+bautizo bautizó
+bayo bayó
+baze bazé
+bazo bazó
+beneficiado beneficiadó
+beneficio benefició
+besado besadó
+beso besó
+billo billó
+birlado birladó
+blanqueado blanqueadó
+blanqueo blanqueó
+blasfemado blasfemadó
+blasfemo blasfemó
+bloqueado bloqueadó
+bloqueo bloqueó
+bombardeado bombardeadó
+bombardeo bombardeó
+bombeado bombeadó
+bombeo bombeó
+bordado bordadó
+borde bordé
+bordo bordó
+borrado borradó
+bostezo bostezó
+botado botadó
+boxeo boxeó
+brie brié
+brillado brilladó
+brillo brilló
+brinco brincó
+brindado brindadó
+brindo brindó
+brio brió
+bromeado bromeadó
+bromee bromeé
+bromeo bromeó
+bronceado bronceadó
+brotado brotadó
+buceado buceadó
+buceo buceó
+bulo buló
+burlado burladó
+buscado buscadó
+buscase buscasé
+busco buscó
+cabalgado cabalgadó
+cableado cableadó
+cabreado cabreadó
+cacareo cacareó
+cacheado cacheadó
+cacheo cacheó
+caducado caducadó
+cagado cagadó
+cage cagé
+cago cagó
+calado caladó
+calculado calculadó
+calculo calculó
+cale calé
+calentado calentadó
+calibrado calibradó
+calibre calibré
+calificado calificadó
+callado calladó
+callase callasé
+calle callé
+callo calló
+calmado calmadó
+calmo calmó
+calumniado calumniadó
+calzado calzadó
+calzo calzó
+cambiado cambiadó
+cambiase cambiasé
+caminado caminadó
+camino caminó
+camuflado camufladó
+canalizado canalizadó
+cancelado canceladó
+cansado cansadó
+canso cansó
+cantado cantadó
+cantase cantasé
+canto cantó
+capacitado capacitadó
+capitulo capituló
+captado captadó
+capto captó
+capturado capturadó
+caracterizado caracterizadó
+cargado cargadó
+cargo cargó
+casado casadó
+casase casasé
+casco cascó
+caso casó
+castelo casteló
+castigado castigadó
+castigo castigó
+castrado castradó
+castro castró
+catalogado catalogadó
+catalogo catalogó
+cate caté
+cato cató
+causado causadó
+cautivado cautivadó
+cautivo cautivó
+cavado cavadó
+cazado cazadó
+cazo cazó
+cebado cebadó
+cebo cebó
+cede cedé
+cedo cedó
+cegado cegadó
+cege cegé
+celebrado celebradó
+celebro celebró
+cenado cenadó
+ceno cenó
+censurado censuradó
+centeno centenó
+centrado centradó
+centro centró
+cepillado cepilladó
+cepille cepillé
+cepillo cepilló
+cercado cercadó
+cerco cercó
+cerrado cerradó
+cerrase cerrasé
+certificado certificadó
+cesado cesadó
+cesare cesaré
+cese cesé
+chantajeado chantajeadó
+chapoteo chapoteó
+charlado charladó
+charle charlé
+charlo charló
+chasquee chasqueé
+chateo chateó
+checado checadó
+checo checó
+chequeado chequeadó
+chequeo chequeó
+chingado chingadó
+chingo chingó
+chismorreo chismorreó
+chiste chisté
+chivado chivadó
+chivo chivó
+chocado chocadó
+chupado chupadó
+chupe chupé
+chupo chupó
+chute chuté
+cicatrizado cicatrizadó
+circulado circuladó
+circule circulé
+circulo circuló
+circuncidado circuncidadó
+citado citadó
+cito citó
+civilizado civilizadó
+clasificado clasificadó
+clausurado clausuradó
+clavado clavadó
+clave clavé
+clavo clavó
+cleo cleó
+clonado clonadó
+coaccionado coaccionadó
+coagulo coaguló
+cobrado cobradó
+cobro cobró
+cocinado cocinadó
+cocino cocinó
+codiciado codiciadó
+codificado codificadó
+colaborado colaboradó
+colado coladó
+colapsado colapsadó
+colapso colapsó
+coleccionado coleccionadó
+colecciono coleccionó
+colgado colgadó
+colle collé
+colmado colmadó
+colme colmé
+colmo colmó
+colocado colocadó
+colonizado colonizadó
+coloreado coloreadó
+comandado comandadó
+comando comandó
+combinado combinadó
+comentado comentadó
+comenzado comenzadó
+comenzase comenzasé
+comercializado comercializadó
+comercio comerció
+comparado comparadó
+compensado compensadó
+compense compensé
+compenso compensó
+compilado compiladó
+complemente complementé
+complemento complementó
+completado completadó
+completo completó
+complicado complicadó
+complice complicé
+comportado comportadó
+comprado compradó
+comprase comprasé
+comprobado comprobadó
+comunicado comunicadó
+concentrado concentradó
+concentro concentró
+concertado concertadó
+concilio concilió
+concorde concordé
+concretado concretadó
+concrete concreté
+concreto concretó
+concurso concursó
+condenado condenadó
+condimentado condimentadó
+condimento condimentó
+conectado conectadó
+confeccionado confeccionadó
+confesado confesadó
+confiado confiadó
+confiase confiasé
+configurado configuradó
+confinado confinadó
+confio confió
+confirmado confirmadó
+confiscado confiscadó
+conformado conformadó
+conforme conformé
+conformo conformó
+confrontado confrontadó
+congelado congeladó
+congeniado congeniadó
+conjurado conjuradó
+conjuro conjuró
+conquistado conquistadó
+consagrado consagradó
+conservado conservadó
+conservo conservó
+considerado consideradó
+considerase considerasé
+considero consideró
+consolado consoladó
+consolidado consolidadó
+conspirado conspiradó
+constatado constatadó
+constato constató
+conste consté
+consulado consuladó
+consultado consultadó
+consumado consumadó
+consume consumé
+consumo consumó
+contactado contactadó
+contacto contactó
+contado contadó
+contagiado contagiadó
+contagie contagié
+contagio contagió
+contaminado contaminadó
+contase contasé
+contemplado contempladó
+contemple contemplé
+contemplo contempló
+contente contenté
+contento contentó
+contestado contestadó
+continuado continuadó
+continuase continuasé
+contrariado contrariadó
+contrario contrarió
+contraste contrasté
+contratado contratadó
+contrato contrató
+controlado controladó
+controlo controló
+conversado conversadó
+converso conversó
+convocado convocadó
+cooperado cooperadó
+coordinado coordinadó
+coordine coordiné
+copiado copiadó
+copio copió
+coqueteado coqueteadó
+coqueteo coqueteó
+coronado coronadó
+corroborado corroboradó
+cortado cortadó
+cortase cortasé
+corte corté
+cortejado cortejadó
+corteje cortejé
+cortejo cortejó
+corto cortó
+cosechado cosechadó
+costado costadó
+costase costasé
+cotejado cotejadó
+cotilleo cotilleó
+cotorreo cotorreó
+creado creadó
+crease creasé
+cree creé
+cremado cremadó
+creme cremé
+creo creó
+crepusculo crepusculó
+criado criadó
+crio crió
+criticado criticadó
+critico criticó
+cronometrado cronometradó
+cronometro cronometró
+crucificado crucificadó
+cruzado cruzadó
+cuadrado cuadradó
+cuadre cuadré
+cuadro cuadró
+cuestionado cuestionadó
+cuestiono cuestionó
+cuidado cuidadó
+cuidase cuidasé
+cuido cuidó
+culminado culminadó
+culpado culpadó
+culpo culpó
+cultivado cultivadó
+cultive cultivé
+cultivo cultivó
+curado curadó
+currado curradó
+curro curró
+curso cursó
+custodiado custodiadó
+custodio custodió
+dake daké
+dame damé
+damo damó
+danado danadó
+dane dané
+deambule deambulé
+deambulo deambuló
+debilitado debilitadó
+decapitado decapitadó
+decepcionado decepcionadó
+declarado declaradó
+declarase declarasé
+declaro declaró
+declinado declinadó
+decodificado decodificadó
+decorado decoradó
+decoro decoró
+decretado decretadó
+decreto decretó
+dedicado dedicadó
+dedico dedicó
+deformado deformadó
+deforme deformé
+defraudado defraudadó
+degollado degolladó
+degradado degradadó
+dejado dejadó
+dejase dejasé
+delamare delamaré
+delatado delatadó
+delegado delegadó
+deleite deleité
+deletreado deletreadó
+deletreo deletreó
+deliberado deliberadó
+deliro deliró
+demandado demandadó
+demorado demoradó
+demostrado demostradó
+denegado denegadó
+denominado denominadó
+denunciado denunciadó
+depilado depiladó
+depilo depiló
+deportado deportadó
+deporte deporté
+depositado depositadó
+deposito depositó
+derivado derivadó
+derramado derramadó
+derrape derrapé
+derribado derribadó
+derrocado derrocadó
+derrochado derrochadó
+derroche derroché
+derrotado derrotadó
+derrumbado derrumbadó
+desabrochado desabrochadó
+desacreditado desacreditadó
+desactivado desactivadó
+desafiado desafiadó
+desafie desafié
+desafio desafió
+desahogado desahogadó
+desahogo desahogó
+desalentado desalentadó
+desalojado desalojadó
+desalojo desalojó
+desangrado desangradó
+desangre desangré
+desanimado desanimadó
+desanime desanimé
+desaprobado desaprobadó
+desaprovechado desaprovechadó
+desarmado desarmadó
+desarrollado desarrolladó
+desarrollo desarrolló
+desatado desatadó
+desayunado desayunadó
+desayuno desayunó
+desbaratado desbaratadó
+desbloqueado desbloqueadó
+desbloqueo desbloqueó
+desbordado desbordadó
+desborde desbordé
+descalificado descalificadó
+descansado descansadó
+descanso descansó
+descanzo descanzó
+descargado descargadó
+descarrilado descarriladó
+descartado descartadó
+descifrado descifradó
+descolgado descolgadó
+desconcertado desconcertadó
+desconectado desconectadó
+desconfiado desconfiadó
+desconfie desconfié
+desconfio desconfió
+descongelado descongeladó
+descongele descongelé
+descontado descontadó
+descuartizado descuartizadó
+descuidado descuidadó
+descuide descuidé
+descuido descuidó
+deseado deseadó
+desechado desechadó
+desecho desechó
+desembarcado desembarcadó
+desembarco desembarcó
+desempacado desempacadó
+desempate desempaté
+desempenado desempenadó
+desempeno desempenó
+desencadenado desencadenadó
+desenchufado desenchufadó
+desencriptado desencriptadó
+desenfunde desenfundé
+desenmascarado desenmascaradó
+desenterrado desenterradó
+deseo deseó
+desertado desertadó
+desesperado desesperadó
+desespere desesperé
+desespero desesperó
+desestabilizado desestabilizadó
+desestimado desestimadó
+desfigurado desfiguradó
+desfile desfilé
+desgarrado desgarradó
+desgarre desgarré
+desgarro desgarró
+desgastado desgastadó
+desgaste desgasté
+deshabilitado deshabilitadó
+deshonrado deshonradó
+deshonre deshonré
+deshuesado deshuesadó
+designado designadó
+desilusionado desilusionadó
+desinfectado desinfectadó
+desintegrado desintegradó
+desintegre desintegré
+deslizado deslizadó
+deslumbrado deslumbradó
+desmantelado desmanteladó
+desmayado desmayadó
+desmembrado desmembradó
+desmontado desmontadó
+desmoralizado desmoralizadó
+desmoronado desmoronadó
+desmorone desmoroné
+desnudado desnudadó
+desnudo desnudó
+desocupado desocupadó
+desocupe desocupé
+desollado desolladó
+desordenado desordenadó
+desorientado desorientadó
+desove desové
+despachado despachadó
+despache despaché
+despacho despachó
+desparramado desparramadó
+despedazado despedazadó
+despegado despegadó
+despejado despejadó
+despellejado despellejadó
+desperdiciado desperdiciadó
+desperdicio desperdició
+despertado despertadó
+despertase despertasé
+despilfarro despilfarró
+despistado despistadó
+desplazado desplazadó
+desplegado desplegadó
+desplumado desplumadó
+despojado despojadó
+despojo despojó
+desposado desposadó
+desposo desposó
+despreciado despreciadó
+desprecio despreció
+desprestigio desprestigió
+desquite desquité
+destacado destacadó
+destapado destapadó
+destello destelló
+desterrado desterradó
+destilado destiladó
+destinado destinadó
+destino destinó
+destripado destripadó
+destronado destronadó
+destrozado destrozadó
+desvalijado desvalijadó
+desvario desvarió
+desvelado desveladó
+desvelo desveló
+desviado desviadó
+desvie desvié
+desvio desvió
+detallado detalladó
+detalle detallé
+detectado detectadó
+detecto detectó
+determinado determinadó
+detestado detestadó
+detesto detestó
+detonado detonadó
+devastado devastadó
+devorado devoradó
+diagnosticado diagnosticadó
+diagnostico diagnosticó
+dialogo dialogó
+dibujado dibujadó
+dibujo dibujó
+dictado dictadó
+dictaminado dictaminadó
+diezmado diezmadó
+diezmo diezmó
+difamado difamadó
+dilatado dilatadó
+dino dinó
+disciplinado disciplinadó
+discrepo discrepó
+discriminado discriminadó
+disculpado disculpadó
+disculpe disculpé
+disculpo disculpó
+disecado disecadó
+diseccionado diseccionadó
+diseminado diseminadó
+disenado disenadó
+disene disené
+diseno disenó
+disfrazado disfrazadó
+disfrutado disfrutadó
+disfruto disfrutó
+disgustado disgustadó
+disguste disgusté
+disgusto disgustó
+disimulado disimuladó
+disimule disimulé
+disimulo disimuló
+disipado disipadó
+dislocado dislocadó
+disparado disparadó
+disparase disparasé
+dispensado dispensadó
+dispense dispensé
+dispersado dispersadó
+disperse dispersé
+disperso dispersó
+disputado disputadó
+distorsionado distorsionadó
+divisado divisadó
+divorciado divorciadó
+divorcio divorció
+divulgado divulgadó
+doblado dobladó
+doble doblé
+doblegado doblegadó
+doblo dobló
+documentado documentadó
+documento documentó
+dole dolé
+dolo doló
+domado domadó
+dome domé
+domesticado domesticadó
+domestico domesticó
+dominado dominadó
+domo domó
+donado donadó
+dorado doradó
+doro doró
+dotado dotadó
+dote doté
+dragado dragadó
+drago dragó
+drenado drenadó
+drogado drogadó
+duchado duchadó
+ducho duchó
+dudado dudadó
+dudo dudó
+duplicado duplicadó
+durado duradó
+durase durasé
+duro duró
+echado echadó
+echase echasé
+echo echó
+eclipsado eclipsadó
+eclipse eclipsé
+edge edgé
+edifico edificó
+editado editadó
+educado educadó
+efectuado efectuadó
+efectue efectué
+eine einé
+ejecutado ejecutadó
+ejemplo ejempló
+ejercitado ejercitadó
+ejercito ejercitó
+elaborado elaboradó
+electrocutado electrocutadó
+elevado elevadó
+eliminado eliminadó
+elogiado elogiadó
+elogio elogió
+embalado embaladó
+embalsamado embalsamadó
+embarazado embarazadó
+embarazo embarazó
+embarcado embarcadó
+embargado embargadó
+embargo embargó
+embaucado embaucadó
+embolsado embolsadó
+emborrachado emborrachadó
+emboscado emboscadó
+embotellado embotelladó
+embriagado embriagadó
+embrujado embrujadó
+embrujo embrujó
+emigrado emigradó
+emocionado emocionadó
+empacado empacadó
+empalado empaladó
+empalmado empalmadó
+empalme empalmé
+empanado empanadó
+empapado empapadó
+empape empapé
+empapelado empapeladó
+empaquetado empaquetadó
+emparejado emparejadó
+empatado empatadó
+empate empaté
+empenado empenadó
+empenare empenaré
+empene empené
+empeno empenó
+empeorado empeoradó
+empezado empezadó
+empezase empezasé
+empinado empinadó
+empleado empleadó
+empleo empleó
+empolvado empolvadó
+empujado empujadó
+empune empuné
+enamorado enamoradó
+enamorase enamorasé
+encabezado encabezadó
+encabronado encabronadó
+encadenado encadenadó
+encajado encajadó
+encajo encajó
+encallado encalladó
+encaminado encaminadó
+encantado encantadó
+encanto encantó
+encarado encaradó
+encarcelado encarceladó
+encargado encargadó
+encargo encargó
+encarnado encarnadó
+encerado enceradó
+encerrado encerradó
+enchufado enchufadó
+enchufe enchufé
+enchufo enchufó
+encomendado encomendadó
+encontrado encontradó
+encontrase encontrasé
+encuadre encuadré
+enderezado enderezadó
+energizado energizadó
+enfadado enfadadó
+enfado enfadó
+enfermado enfermadó
+enfermo enfermó
+enfocado enfocadó
+enfrentado enfrentadó
+enfriado enfriadó
+enfrie enfrié
+enganado enganadó
+enganare enganaré
+enganchado enganchadó
+engane engané
+engano enganó
+engatusado engatusadó
+engendrado engendradó
+engendro engendró
+engordado engordadó
+engrasado engrasadó
+enjaulado enjauladó
+enjuiciado enjuiciadó
+enlazado enlazadó
+enlistado enlistadó
+enmarcado enmarcadó
+enmascarado enmascaradó
+enmendado enmendadó
+enojado enojadó
+enojo enojó
+enredado enredadó
+enredo enredó
+enrollado enrolladó
+enroscado enroscadó
+ensamblado ensambladó
+ensamble ensamblé
+ensanchado ensanchadó
+ensayado ensayadó
+ensayo ensayó
+ensenado ensenadó
+ensenare ensenaré
+ensenase ensenasé
+ensene ensené
+enseno ensenó
+ensillado ensilladó
+ensuciado ensuciadó
+entablado entabladó
+enterado enteradó
+enterase enterasé
+entero enteró
+enterrado enterradó
+entrado entradó
+entrase entrasé
+entre entré
+entregado entregadó
+entregase entregasé
+entrenado entrenadó
+entrevistado entrevistadó
+entubado entubadó
+entusiasmado entusiasmadó
+entusiasmo entusiasmó
+envenenado envenenadó
+enviado enviadó
+enviase enviasé
+envidiado envidiadó
+envidio envidió
+equilibrado equilibradó
+equilibro equilibró
+equipado equipadó
+equipo equipó
+equivocado equivocadó
+equivoco equivocó
+erradicado erradicadó
+errado erradó
+eructo eructó
+esbozo esbozó
+escalado escaladó
+escandalizado escandalizadó
+escaneado escaneadó
+escanee escaneé
+escaneo escaneó
+escapado escapadó
+escapase escapasé
+escatimado escatimadó
+escenificado escenificadó
+esclavizado esclavizadó
+escoltado escoltadó
+escolte escolté
+escuchado escuchadó
+escuchase escuchasé
+escucho escuchó
+esforzado esforzadó
+espabilado espabiladó
+espabile espabilé
+espantado espantadó
+espanto espantó
+especificado especificadó
+especifico especificó
+espectaculo espectaculó
+especulado especuladó
+especule especulé
+especulo especuló
+esperado esperadó
+esperase esperasé
+espero esperó
+espiado espiadó
+espie espié
+espolvoreado espolvoreadó
+esposado esposadó
+espose esposé
+esposo esposó
+esquiado esquiadó
+esquilo esquiló
+esquio esquió
+esquivado esquivadó
+esquivo esquivó
+estabilizado estabilizadó
+estacionado estacionadó
+estado estadó
+estafado estafadó
+estallado estalladó
+estampado estampadó
+estando estandó
+esterilizado esterilizadó
+estimado estimadó
+estime estimé
+estimo estimó
+estimulado estimuladó
+estimule estimulé
+estimulo estimuló
+estirado estiradó
+esto estó
+estorbe estorbé
+estorbo estorbó
+estornudado estornudadó
+estornudo estornudó
+estrangulado estranguladó
+estrechado estrechadó
+estrecho estrechó
+estrellado estrelladó
+estrenado estrenadó
+estreno estrenó
+estresado estresadó
+estrese estresé
+estreso estresó
+estropeado estropeadó
+estructurado estructuradó
+estudiado estudiadó
+estudio estudió
+etiquetado etiquetadó
+evacuado evacuadó
+evaluado evaluadó
+evalue evalué
+evaporado evaporadó
+evapore evaporé
+evitado evitadó
+evolucionado evolucionadó
+exagerado exageradó
+exagero exageró
+exaltado exaltadó
+examinado examinadó
+excavado excavadó
+excitado excitadó
+excite excité
+exculpado exculpadó
+excusado excusadó
+excuse excusé
+excuso excusó
+exhale exhalé
+exhumado exhumadó
+exonerado exoneradó
+exorcizo exorcizó
+experimentado experimentadó
+experimento experimentó
+expirado expiradó
+expire expiré
+explicado explicadó
+explico explicó
+explorado exploradó
+explotado explotadó
+explotase explotasé
+expresado expresadó
+expreso expresó
+expulsado expulsadó
+exterminado exterminadó
+extirpado extirpadó
+extorsionado extorsionadó
+extraditado extraditadó
+extranado extranadó
+extranare extranaré
+extrane extrané
+extrano extranó
+fabricado fabricadó
+fabrice fabricé
+facilitado facilitadó
+facturado facturadó
+fallado falladó
+fallase fallasé
+fallo falló
+falsificado falsificadó
+faltado faltadó
+faltase faltasé
+fantaseado fantaseadó
+fantaseo fantaseó
+fardo fardó
+fascinado fascinadó
+fastidiado fastidiadó
+fastidio fastidió
+fechado fechadó
+fecundado fecundadó
+felicitado felicitadó
+felicito felicitó
+fermentado fermentadó
+fertilizado fertilizadó
+festejado festejadó
+festejo festejó
+fichado fichadó
+figurado figuradó
+figure figuré
+figuro figuró
+fijado fijadó
+fijo fijó
+filmado filmadó
+filosofo filosofó
+filtrado filtradó
+filtro filtró
+finalizado finalizadó
+financiado financiadó
+firmado firmadó
+firmase firmasé
+firme firmé
+flipado flipadó
+flipo flipó
+flirteo flirteó
+flotado flotadó
+follado folladó
+follo folló
+fomentado fomentadó
+fomento fomentó
+forcejeo forcejeó
+forjado forjadó
+formado formadó
+formulado formuladó
+forrado forradó
+forro forró
+fortificado fortificadó
+forzado forzadó
+fotografiado fotografiadó
+fracasado fracasadó
+fracaso fracasó
+fracturado fracturadó
+frecuentado frecuentadó
+frecuente frecuenté
+frecuento frecuentó
+fregado fregadó
+frege fregé
+frenado frenadó
+frene frené
+freno frenó
+frie frié
+frio frió
+frotado frotadó
+frote froté
+froto frotó
+frustrado frustradó
+fugado fugadó
+fumado fumadó
+fumo fumó
+funcionado funcionadó
+funcionase funcionasé
+fundado fundadó
+funde fundé
+fusilado fusiladó
+fusionado fusionadó
+gabbo gabbó
+galope galopé
+ganado ganadó
+ganase ganasé
+garabateado garabateadó
+garantizado garantizadó
+garantizo garantizó
+gaspare gasparé
+gastado gastadó
+gasto gastó
+generado generadó
+generalizado generalizadó
+genero generó
+gestionado gestionadó
+gestiono gestionó
+girado giradó
+giro giró
+glorificado glorificadó
+gobernado gobernadó
+golpeado golpeadó
+golpease golpeasé
+gotee goteé
+goteo goteó
+gozado gozadó
+gozo gozó
+grabado grabadó
+graduado graduadó
+gravado gravadó
+grave gravé
+gritado gritadó
+grito gritó
+guardado guardadó
+guardase guardasé
+guardo guardó
+guiado guiadó
+guie guié
+guinado guinadó
+guino guinó
+guisado guisadó
+guise guisé
+guiso guisó
+gustado gustadó
+gustase gustasé
+guste gusté
+habilitado habilitadó
+habitado habitadó
+habito habitó
+hablado habladó
+hablase hablasé
+hackeado hackeadó
+hackeo hackeó
+hade hadé
+hado hadó
+hagase hagasé
+hago hagó
+halagado halagadó
+halago halagó
+hale halé
+hallado halladó
+halo haló
+hame hamé
+hartado hartadó
+harto hartó
+hechado hechadó
+heche heché
+hechizado hechizadó
+hechizo hechizó
+hecho hechó
+helado heladó
+helo heló
+heredado heredadó
+hidratado hidratadó
+hidrato hidrató
+hilado hiladó
+hilo hiló
+hinchado hinchadó
+hinche hinché
+hipnotizado hipnotizadó
+hipotecado hipotecadó
+homenajeado homenajeadó
+honrado honradó
+honre honré
+honro honró
+horneado horneadó
+horneo horneó
+hospedado hospedadó
+hospedo hospedó
+humillado humilladó
+hurgado hurgadó
+hurtado hurtadó
+hurto hurtó
+husmee husmeé
+huso husó
+ideado ideadó
+identificado identificadó
+ignorado ignoradó
+ignoro ignoró
+igualado igualadó
+iguale igualé
+igualo igualó
+ilegado ilegadó
+ilevado ilevadó
+iluminado iluminadó
+ilustrado ilustradó
+ilustre ilustré
+imaginado imaginadó
+imagino imaginó
+imitado imitadó
+imite imité
+impactado impactadó
+impacto impactó
+implantado implantadó
+implementado implementadó
+implicado implicadó
+imploro imploró
+importado importadó
+importase importasé
+importunado importunadó
+impresionado impresionadó
+improvisado improvisadó
+improviso improvisó
+impulsado impulsadó
+impulso impulsó
+inaugurado inauguradó
+incapacitado incapacitadó
+incautado incautadó
+incauto incautó
+incendiado incendiadó
+incentivo incentivó
+incinerado incineradó
+incitado incitadó
+inclinado inclinadó
+inclino inclinó
+incomodado incomodadó
+incomode incomodé
+incomodo incomodó
+incordio incordió
+incorporado incorporadó
+incrementado incrementadó
+incremento incrementó
+incriminado incriminadó
+incrustado incrustadó
+incubo incubó
+inculcado inculcadó
+inculpado inculpadó
+indagado indagadó
+indicado indicadó
+indice indicé
+indultado indultadó
+indulto indultó
+infectado infectadó
+infiltrado infiltradó
+inflado infladó
+inflamado inflamadó
+influenciado influenciadó
+informado informadó
+ingresado ingresadó
+ingreso ingresó
+inhabilitado inhabilitadó
+inhalado inhaladó
+iniciado iniciadó
+inicio inició
+injerto injertó
+inmortalizado inmortalizadó
+inmovilizado inmovilizadó
+inquietado inquietadó
+inquiete inquieté
+inquieto inquietó
+insertado insertadó
+insinuado insinuadó
+inspeccionado inspeccionadó
+inspirado inspiradó
+instalado instaladó
+instaurado instauradó
+instigado instigadó
+insto instó
+insultado insultadó
+insulto insultó
+integrado integradó
+integro integró
+intensificado intensificadó
+intentado intentadó
+intentase intentasé
+interactuado interactuadó
+intercambiado intercambiadó
+intercambio intercambió
+interceptado interceptadó
+interesado interesadó
+interesase interesasé
+internado internadó
+interno internó
+interpretado interpretadó
+interpreto interpretó
+interrogado interrogadó
+intimado intimadó
+intimidado intimidadó
+intimo intimó
+intubado intubadó
+inundado inundadó
+inutilizado inutilizadó
+invalidado invalidadó
+invalido invalidó
+inventado inventadó
+investigado investigadó
+invitado invitadó
+invitase invitasé
+invito invitó
+invocado invocadó
+invoco invocó
+involucrado involucradó
+inyectado inyectadó
+irradiado irradiadó
+irritado irritadó
+irrite irrité
+jadeo jadeó
+jaffe jaffé
+jalado jaladó
+jubilado jubiladó
+jubile jubilé
+jubilo jubiló
+jugado jugadó
+jugase jugasé
+jugo jugó
+jugueteo jugueteó
+juntado juntadó
+junto juntó
+jurado juradó
+juro juró
+justificado justificadó
+justifico justificó
+juzgado juzgadó
+juzgo juzgó
+kado kadó
+kumare kumaré
+labrado labradó
+laburo laburó
+ladrado ladradó
+lame lamé
+lamentado lamentadó
+lamente lamenté
+lamento lamentó
+lamo lamó
+lanzado lanzadó
+largado largadó
+large largé
+largo largó
+lastimado lastimadó
+lavado lavadó
+lavo lavó
+lazare lazaré
+lazo lazó
+legado legadó
+legalizado legalizadó
+legitimo legitimó
+lego legó
+levantado levantadó
+leve levé
+liberado liberadó
+librado libradó
+libre libré
+libro libró
+liderado lideradó
+lidiado lidiadó
+ligado ligadó
+limado limadó
+lime limé
+limitado limitadó
+limo limó
+limpiado limpiadó
+limpio limpió
+linchado linchadó
+liquidado liquidadó
+liquido liquidó
+listado listadó
+llamado llamadó
+llamase llamasé
+llegado llegadó
+llegase llegasé
+llege llegé
+llenado llenadó
+lleno llenó
+llevado llevadó
+llevase llevasé
+llorado lloradó
+lloriqueo lloriqueó
+lloro lloró
+localizado localizadó
+loge logé
+logo logó
+logrado logradó
+lubricado lubricadó
+luchado luchadó
+lucro lucró
+lugo lugó
+lune luné
+lustrado lustradó
+lustre lustré
+lustro lustró
+machacado machacadó
+machaco machacó
+madrugado madrugadó
+madrugo madrugó
+madurado maduradó
+maduro maduró
+malcriado malcriadó
+malgastado malgastadó
+malgaste malgasté
+malgasto malgastó
+malinterpretado malinterpretadó
+malinterprete malinterpreté
+malogrado malogradó
+maltratado maltratadó
+maltrate maltraté
+maltrato maltrató
+malversado malversadó
+mamado mamadó
+mame mamé
+mamo mamó
+manchado manchadó
+mancillado mancilladó
+mandado mandadó
+mandase mandasé
+mando mandó
+manejado manejadó
+manejo manejó
+mangado mangadó
+mango mangó
+manifestado manifestadó
+manipulado manipuladó
+manoseado manoseadó
+manoseo manoseó
+mapeado mapeadó
+mapeo mapeó
+maquillado maquilladó
+maquillo maquilló
+marcado marcadó
+marce marcé
+marchado marchadó
+marchase marchasé
+marchitado marchitadó
+marchite marchité
+marchito marchitó
+marco marcó
+mareado mareadó
+mareo mareó
+marinado marinadó
+marine mariné
+marino marinó
+martillado martilladó
+martillo martilló
+masacrado masacradó
+masacre masacré
+masticado masticadó
+mastico masticó
+masturbado masturbadó
+masturbo masturbó
+matado matadó
+matase matasé
+materializado materializadó
+medicado medicadó
+medicare medicaré
+meditado meditadó
+medito meditó
+mejorado mejoradó
+memorizado memorizadó
+mencionado mencionadó
+mendigo mendigó
+meneo meneó
+menguado menguadó
+menospreciado menospreciadó
+menosprecie menosprecié
+menosprecio menospreció
+mezclado mezcladó
+mille millé
+mimado mimadó
+mime mimé
+mimo mimó
+minado minadó
+mine miné
+mino minó
+mirado miradó
+mirame miramé
+mirase mirasé
+mire miré
+miro miró
+modelado modeladó
+modelo modeló
+moderado moderadó
+modere moderé
+modernizado modernizadó
+modificado modificadó
+modulo moduló
+mojado mojadó
+mojo mojó
+molado moladó
+moldeado moldeadó
+mole molé
+molestado molestadó
+molestase molestasé
+molesto molestó
+molo moló
+monitoreado monitoreadó
+monitoreo monitoreó
+monitorizado monitorizadó
+montado montadó
+monto montó
+morado moradó
+more moré
+moro moró
+mosto mostó
+mostrado mostradó
+mostrase mostrasé
+motivado motivadó
+motive motivé
+motivo motivó
+movilizado movilizadó
+mudado mudadó
+mudase mudasé
+multado multadó
+multe multé
+multiplicado multiplicadó
+musculo musculó
+mutado mutadó
+mute muté
+mutilado mutiladó
+muto mutó
+nace nacé
+nadado nadadó
+nade nadé
+nado nadó
+narrado narradó
+nasse nassé
+naufragado naufragadó
+naufrago naufragó
+navegado navegadó
+nazo nazó
+necesitado necesitadó
+necesitase necesitasé
+necesito necesitó
+negado negadó
+negociado negociadó
+negocio negoció
+neutralizado neutralizadó
+nevado nevadó
+neve nevé
+nivelado niveladó
+nombrado nombradó
+nome nomé
+nominado nominadó
+nomino nominó
+noqueado noqueadó
+notado notadó
+notificado notificadó
+noto notó
+nublado nubladó
+nuble nublé
+nucleo nucleó
+objeto objetó
+obligado obligadó
+obrado obradó
+obre obré
+observado observadó
+observo observó
+obstaculizado obstaculizadó
+obvio obvió
+ocasionado ocasionadó
+ocultado ocultadó
+oculto ocultó
+ocupado ocupadó
+ocupase ocupasé
+ocupo ocupó
+odiado odiadó
+odiase odiasé
+odio odió
+oficio ofició
+ojeado ojeadó
+olfateado olfateadó
+olfateo olfateó
+olive olivé
+olivo olivó
+olvidado olvidadó
+olvidase olvidasé
+operado operadó
+opine opiné
+opino opinó
+optado optadó
+ordenado ordenadó
+organizado organizadó
+orientado orientadó
+oriente orienté
+oriento orientó
+orinado orinadó
+orquestado orquestadó
+otorgado otorgadó
+pacifico pacificó
+pactado pactadó
+pacto pactó
+pagado pagadó
+pagase pagasé
+page pagé
+pago pagó
+paje pajé
+palio palió
+palmado palmadó
+palme palmé
+palmo palmó
+palomo palomó
+palpito palpitó
+parado paradó
+paralizado paralizadó
+parase parasé
+pare paré
+parlamento parlamentó
+parloteo parloteó
+paro paró
+parpadeado parpadeadó
+parpadee parpadeé
+parpadeo parpadeó
+parqueo parqueó
+participado participadó
+pasado pasadó
+pasase pasasé
+paseado paseadó
+paseo paseó
+pasto pastó
+pateado pateadó
+patentado patentadó
+patente patenté
+patinado patinadó
+patino patinó
+patrocinado patrocinadó
+patrocine patrociné
+patrullado patrulladó
+pausado pausadó
+pavimentado pavimentadó
+pavimento pavimentó
+pecado pecadó
+peco pecó
+pegado pegadó
+pegase pegasé
+peinado peinadó
+peine peiné
+peino peinó
+pelado peladó
+peleado peleadó
+peligro peligró
+pellizcado pellizcadó
+pellizco pellizcó
+pelo peló
+penado penadó
+pene pené
+penetrado penetradó
+pensado pensadó
+pensase pensasé
+perdonado perdonadó
+perdone perdoné
+perdono perdonó
+perdurado perduradó
+perdure perduré
+perfeccionado perfeccionadó
+perforado perforadó
+perjudicado perjudicadó
+perpetrado perpetradó
+perpetuo perpetuó
+personalizado personalizadó
+personificado personificadó
+perturbado perturbadó
+pesado pesadó
+pescado pescadó
+pese pesé
+peso pesó
+pestaneo pestaneó
+pete peté
+peto petó
+picado picadó
+pico picó
+picoteo picoteó
+pillado pilladó
+pillo pilló
+pilotado pilotadó
+pilote piloté
+piloteado piloteadó
+piloto pilotó
+pinchado pinchadó
+pincho pinchó
+pine piné
+pino pinó
+pintado pintadó
+pinto pintó
+pirateado pirateadó
+pirateo pirateó
+pisado pisadó
+piso pisó
+pisoteado pisoteadó
+pitado pitadó
+pite pité
+pito pitó
+plagiado plagiadó
+plagio plagió
+planchado planchadó
+planche planché
+plancho planchó
+planeado planeadó
+planeo planeó
+planificado planificadó
+plantado plantadó
+planteado planteadó
+plegado plegadó
+poblado pobladó
+pode podé
+podo podó
+pole polé
+polo poló
+portado portadó
+porte porté
+posado posadó
+posicionado posicionadó
+posteado posteadó
+postergado postergadó
+postulado postuladó
+pote poté
+potenciado potenciadó
+poto potó
+practicado practicadó
+practice practicé
+practico practicó
+precintado precintadó
+precinto precintó
+precipitado precipitadó
+precipite precipité
+precise precisé
+preciso precisó
+predicado predicadó
+predice predicé
+predico predicó
+preguntado preguntadó
+preguntase preguntasé
+pregunto preguntó
+premiado premiadó
+premio premió
+preocupado preocupadó
+preocupase preocupasé
+preocupo preocupó
+preparado preparadó
+preparase preparasé
+preparo preparó
+presenciado presenciadó
+presentado presentadó
+presentase presentasé
+presente presenté
+presento presentó
+preservado preservadó
+presionado presionadó
+prestado prestadó
+prestase prestasé
+privado privadó
+probado probadó
+procesado procesadó
+proceso procesó
+proclamado proclamadó
+proclame proclamé
+proclamo proclamó
+procurado procuradó
+procure procuré
+procuro procuró
+profanado profanadó
+profano profanó
+profundizado profundizadó
+programado programadó
+progresado progresadó
+progrese progresé
+progreso progresó
+prolongado prolongadó
+promocionado promocionadó
+pronosticado pronosticadó
+pronostico pronosticó
+pronunciado pronunciadó
+propagado propagadó
+proporcionado proporcionadó
+prosperado prosperadó
+protagonizado protagonizadó
+protestado protestadó
+protesto protestó
+prove prové
+provo provó
+provocado provocadó
+proyectado proyectadó
+proyecte proyecté
+proyecto proyectó
+publicado publicadó
+publicitado publicitadó
+publico publicó
+pujado pujadó
+puje pujé
+pulsado pulsadó
+pulse pulsé
+pulso pulsó
+pulverizado pulverizadó
+purgado purgadó
+purificado purificadó
+quebrado quebradó
+quebrantado quebrantadó
+quedado quedadó
+quedase quedasé
+quejado quejadó
+quejo quejó
+quemado quemadó
+quitado quitadó
+quitase quitasé
+rado radó
+rajado rajadó
+rajo rajó
+ralentizado ralentizadó
+rapado rapadó
+rapeo rapeó
+raptado raptadó
+rapto raptó
+rascado rascadó
+rasco rascó
+rasgado rasgadó
+rasgo rasgó
+rasgunado rasgunadó
+rasguno rasgunó
+raspado raspadó
+rastreado rastreadó
+rastreo rastreó
+rastrillo rastrilló
+rasurado rasuradó
+ratificado ratificadó
+rayado rayadó
+raye rayé
+rayo rayó
+razonado razonadó
+razone razoné
+reaccionado reaccionadó
+reactivado reactivadó
+reactivo reactivó
+reajuste reajusté
+realizado realizadó
+realize realizé
+reanimado reanimadó
+reanudado reanudadó
+rearme rearmé
+reasignado reasignadó
+reavivado reavivadó
+rebajado rebajadó
+rebaje rebajé
+rebajo rebajó
+rebanado rebanadó
+rebano rebanó
+rebasado rebasadó
+rebobinado rebobinadó
+rebobine rebobiné
+rebotado rebotadó
+rebuscado rebuscadó
+recalentado recalentadó
+recapacitado recapacitadó
+recapacite recapacité
+recargado recargadó
+recargo recargó
+recaudado recaudadó
+recaudo recaudó
+recetado recetadó
+rechazado rechazadó
+rechazo rechazó
+reciclado recicladó
+recitado recitadó
+recite recité
+recito recitó
+reclamado reclamadó
+reclamo reclamó
+reclutado reclutadó
+recobrado recobradó
+recolectado recolectadó
+recomendado recomendadó
+recompensado recompensadó
+reconciliado reconciliadó
+reconfigurado reconfiguradó
+reconfortado reconfortadó
+reconforte reconforté
+reconsiderado reconsideradó
+reconsidere reconsideré
+recopilado recopiladó
+recordado recordadó
+recordase recordasé
+recortado recortadó
+recostado recostadó
+recreado recreadó
+recreo recreó
+rectangulo rectanguló
+rectificado rectificadó
+rectifico rectificó
+recuperado recuperadó
+recuperase recuperasé
+recusado recusadó
+redactado redactadó
+redecorado redecoradó
+redisenado redisenadó
+rediseno redisenó
+redoblado redobladó
+redoble redoblé
+redondeado redondeadó
+reembolso reembolsó
+reemplazado reemplazadó
+reemplazo reemplazó
+reencarnado reencarnadó
+reencontrado reencontradó
+reenvio reenvió
+refinado refinadó
+reflejado reflejadó
+refleje reflejé
+reflejo reflejó
+reflexionado reflexionadó
+reflexione reflexioné
+reflexiono reflexionó
+reformado reformadó
+reforzado reforzadó
+refrescado refrescadó
+refresco refrescó
+regado regadó
+regalado regaladó
+regalo regaló
+reganado reganadó
+regane regané
+regano reganó
+regateo regateó
+regenerado regeneradó
+registrado registradó
+registro registró
+rego regó
+regresado regresadó
+regresase regresasé
+regreso regresó
+regulado reguladó
+rehabilitado rehabilitadó
+rehusado rehusadó
+reinado reinadó
+reine reiné
+reingreso reingresó
+reiniciado reiniciadó
+reinicie reinicié
+reinicio reinició
+reino reinó
+reintegrado reintegradó
+reintegro reintegró
+reinventado reinventadó
+reitero reiteró
+reivindicado reivindicadó
+relacionado relacionadó
+relaciono relacionó
+relajado relajadó
+relaje relajé
+relajo relajó
+relatado relatadó
+relato relató
+relevado relevadó
+releve relevé
+relevo relevó
+rellenado rellenadó
+relleno rellenó
+remado remadó
+rematado rematadó
+reme remé
+remedio remedió
+remendado remendadó
+remo remó
+remodelado remodeladó
+remojo remojó
+remolcado remolcadó
+remplazado remplazadó
+remplazo remplazó
+renegado renegadó
+renombrado renombradó
+renombre renombré
+renovado renovadó
+rentado rentadó
+renunciado renunciadó
+renuncio renunció
+reorganizado reorganizadó
+reparado reparadó
+reparo reparó
+repasado repasadó
+repaso repasó
+replanteo replanteó
+replicado replicadó
+reportado reportadó
+repose reposé
+reposo reposó
+representado representadó
+represento representó
+reprobado reprobadó
+reproche reproché
+reprocho reprochó
+reprogramado reprogramadó
+repudiado repudiadó
+repudio repudió
+requisado requisadó
+resaltado resaltadó
+resalte resalté
+resalto resaltó
+resbalado resbaladó
+rescatado rescatadó
+reservado reservadó
+reservo reservó
+resfriado resfriadó
+resfrie resfrié
+resfrio resfrió
+resguardado resguardadó
+resguardo resguardó
+respaldado respaldadó
+respaldo respaldó
+respetado respetadó
+respeto respetó
+respirado respiradó
+respire respiré
+respiro respiró
+responsabilizo responsabilizó
+restaurado restauradó
+reste resté
+resto restó
+restregado restregadó
+resucitado resucitadó
+resultado resultadó
+resultase resultasé
+retado retadó
+retardado retardadó
+retardo retardó
+retirado retiradó
+retirase retirasé
+retiro retiró
+reto retó
+retocado retocadó
+retomado retomadó
+retornado retornadó
+retorno retornó
+retractado retractadó
+retracte retracté
+retracto retractó
+retrasado retrasadó
+retraso retrasó
+retratado retratadó
+retrato retrató
+reubicado reubicadó
+revelado reveladó
+reventado reventadó
+reverenciado reverenciadó
+revisado revisadó
+revocado revocadó
+revolucionado revolucionadó
+rezado rezadó
+rezo rezó
+ridiculizado ridiculizadó
+rime rimé
+rizado rizadó
+rizo rizó
+robado robadó
+robase robasé
+rociado rociadó
+rodado rodadó
+rodeado rodeadó
+rodeo rodeó
+rogado rogadó
+ronco roncó
+ronde rondé
+rondo rondó
+roto rotó
+rozado rozadó
+ruborizado ruborizadó
+saboreado saboreadó
+saboreo saboreó
+saboteado saboteadó
+sacado sacadó
+sacase sacasé
+saciado saciadó
+sacrificado sacrificadó
+safe safé
+safo safó
+sage sagé
+salado saladó
+saldado saldadó
+saldo saldó
+sale salé
+salo saló
+salpicado salpicadó
+saltado saltadó
+saltase saltasé
+salteado salteadó
+salto saltó
+saludado saludadó
+saludo saludó
+salvado salvadó
+salvase salvasé
+salvo salvó
+same samé
+samo samó
+sanado sanadó
+sancionado sancionadó
+sangrado sangradó
+sangre sangré
+sano sanó
+santificado santificadó
+saqueado saqueadó
+saqueo saqueó
+sardo sardó
+saturado saturadó
+sazonado sazonadó
+secado secadó
+seco secó
+secuestrado secuestradó
+secuestro secuestró
+secundo secundó
+sedado sedadó
+sede sedé
+segado segadó
+seleccionado seleccionadó
+sellado selladó
+sello selló
+sembrado sembradó
+senalado senaladó
+senalare senalaré
+senale senalé
+senalo senaló
+sentado sentadó
+sentase sentasé
+sentenciado sentenciadó
+sentencio sentenció
+separado separadó
+sepultado sepultadó
+sermonee sermoneé
+serrado serradó
+shame shamé
+shine shiné
+shino shinó
+significado significadó
+significase significasé
+silbado silbadó
+silenciado silenciadó
+silencio silenció
+simo simó
+simpatizo simpatizó
+simplificado simplificadó
+simulado simuladó
+sincronizado sincronizadó
+sintetizado sintetizadó
+sintonizado sintonizadó
+site sité
+sito sitó
+situado situadó
+situe situé
+sobe sobé
+sobornado sobornadó
+soborno sobornó
+sobrado sobradó
+sobre sobré
+sobrecargado sobrecargadó
+sobrecargo sobrecargó
+sobrepasado sobrepasadó
+sofocado sofocadó
+sofoco sofocó
+soldado soldadó
+sole solé
+solicitado solicitadó
+solicito solicitó
+sollozo sollozó
+solo soló
+soltado soltadó
+solucionado solucionadó
+solvente solventé
+sonado sonadó
+sonare sonaré
+sonase sonasé
+sondeado sondeadó
+sondeo sondeó
+sonrojado sonrojadó
+sonroje sonrojé
+sonrojo sonrojó
+sopesado sopesadó
+soplado sopladó
+sople soplé
+soplo sopló
+soportado soportadó
+soporto soportó
+sorteo sorteó
+sospechado sospechadó
+sospecho sospechó
+spee speé
+suavizado suavizadó
+subastado subastadó
+subestimado subestimadó
+subrayado subrayadó
+subsidio subsidió
+subvencionado subvencionadó
+subyugado subyugadó
+succionado succionadó
+sudado sudadó
+sude sudé
+sudo sudó
+suge sugé
+suicidado suicidadó
+suicidase suicidasé
+sujetado sujetadó
+sujeto sujetó
+sumado sumadó
+suministrado suministradó
+suministre suministré
+suministro suministró
+sumo sumó
+superado superadó
+supervisado supervisadó
+supervise supervisé
+superviso supervisó
+suplicado suplicadó
+suplico suplicó
+surco surcó
+surfeo surfeó
+suscitado suscitadó
+suspiro suspiró
+sustento sustentó
+susurrado susurradó
+susurro susurró
+tachado tachadó
+tache taché
+tacho tachó
+talado taladó
+taladro taladró
+tale talé
+tallado talladó
+talle tallé
+tallo talló
+tame tamé
+tamo tamó
+tanteo tanteó
+tapado tapadó
+tapizado tapizadó
+tarareo tarareó
+tardado tardadó
+tarde tardé
+tartamudeo tartamudeó
+tatuado tatuadó
+tecleo tecleó
+tele telé
+telefoneado telefoneadó
+telegrafiado telegrafiadó
+teletransportado teletransportadó
+teletransporte teletransporté
+temblado tembladó
+templado templadó
+temple templé
+templo templó
+teno tenó
+tense tensé
+tenso tensó
+tentado tentadó
+tergiversado tergiversadó
+terminado terminadó
+terminase terminasé
+testiculo testiculó
+testificado testificadó
+testimonio testimonió
+timado timadó
+time timé
+timo timó
+tintineo tintineó
+tipeo tipeó
+tirado tiradó
+tirase tirasé
+tiro tiró
+titubeo titubeó
+titulado tituladó
+titulo tituló
+tocado tocadó
+tocase tocasé
+tolerado toleradó
+tolere toleré
+tolero toleró
+tomado tomadó
+tomase tomasé
+tonteo tonteó
+topado topadó
+tope topé
+topo topó
+toqueteo toqueteó
+toreo toreó
+tornado tornadó
+torne torné
+torno tornó
+torturado torturadó
+tostado tostadó
+trabado trabadó
+trabajado trabajadó
+trabajase trabajasé
+trabajo trabajó
+trabe trabé
+trafico traficó
+tragado tragadó
+trago tragó
+traicionado traicionadó
+tramado tramadó
+trame tramé
+tramite tramité
+tramo tramó
+tranquilizado tranquilizadó
+transformado transformadó
+transitado transitadó
+transito transitó
+transpirado transpiradó
+transpiro transpiró
+transplante transplanté
+transportado transportadó
+trasladado trasladadó
+traslado trasladó
+trasnochado trasnochadó
+traspasado traspasadó
+traspaso traspasó
+trasplantado trasplantadó
+trasplante trasplanté
+trastornado trastornadó
+trastorno trastornó
+tratado tratadó
+tratase tratasé
+trato trató
+traumatizado traumatizadó
+trazado trazadó
+trazo trazó
+trenzado trenzadó
+trepado trepadó
+triangulo trianguló
+trincado trincadó
+triplicado triplicadó
+triturado trituradó
+triunfado triunfadó
+triunfo triunfó
+troceado troceadó
+trono tronó
+tropezado tropezadó
+trote troté
+tumbado tumbadó
+turbado turbadó
+turbo turbó
+tuteo tuteó
+ubicado ubicadó
+unificado unificadó
+untado untadó
+unto untó
+usurpado usurpadó
+utilizado utilizadó
+vaciado vaciadó
+vacie vacié
+vacilado vaciladó
+vacio vació
+vacunado vacunadó
+vacuno vacunó
+vagabundeo vagabundeó
+vagado vagadó
+vago vagó
+validado validadó
+valido validó
+valorado valoradó
+valore valoré
+valoro valoró
+vaporizado vaporizadó
+variado variadó
+vehiculo vehiculó
+velado veladó
+vele velé
+velo veló
+vendado vendadó
+vende vendé
+vendo vendó
+venerado veneradó
+venero veneró
+vengado vengadó
+vengase vengasé
+vengo vengó
+ventilado ventiladó
+ventriculo ventriculó
+veraneo veraneó
+verificado verificadó
+vetado vetadó
+vete veté
+veto vetó
+viajado viajadó
+viajo viajó
+vibre vibré
+vide vidé
+vido vidó
+vigilado vigiladó
+vigilase vigilasé
+vigile vigilé
+vigilo vigiló
+ville villé
+vinculado vinculadó
+vincule vinculé
+vinculo vinculó
+violado violadó
+virado viradó
+visitado visitadó
+vislumbrado vislumbradó
+visualize visualizé
+visualizo visualizó
+volado voladó
+volase volasé
+volcado volcadó
+volteado volteadó
+vomitado vomitadó
+vomito vomitó
+votado votadó
+voto votó
+vulgo vulgó
+zafado zafadó
+zanjado zanjadó
+zarpado zarpadó
+zumbado zumbadó
+zurrado zurradó
+"""
+
+    private static let regSfitRaw = """
+abandonare este 10 0
+abandonare la 11 0
+abandone todo 7 1
+abandono el 29 4
+abandono la 26 5
+abandono las 10 0
+abandono su 23 0
+ablando el 5 0
+abofeteo varias 6 0
+acabare mi 7 0
+acabare mis 7 0
+acabe mi 14 3
+acabo el 660 25
+acabo esa 17 0
+acabo ese 11 0
+acabo estas 5 0
+acabo este 6 1
+acabo la 457 24
+acabo mi 33 8
+acabo nuestra 5 0
+acabo nuestro 5 0
+acabo su 28 0
+acabo todo 73 2
+acabo todos 7 0
+acabo tu 53 0
+acaricio los 10 1
+acceso los 5 0
+aceptare cualquier 7 0
+aceptare de 6 0
+aceptare el 8 1
+aceptare la 35 3
+aceptare ninguna 6 0
+aceptare su 10 0
+aceptare tu 11 1
+aceptare un 10 0
+aceptare una 9 0
+acepte todo 5 0
+acepte tu 14 4
+acercare al 9 1
+acerco su 10 0
+acerco un 7 2
+acerte la 7 0
+acerto al 11 0
+acerto el 16 0
+aclaro esa 6 0
+aclaro todo 16 2
+aconseje al 5 0
+acordare de 63 0
+acordare del 5 0
+acorde de 37 4
+acordo de 14 2
+activare el 6 0
+activo el 40 0
+activo la 16 0
+activo otro 15 0
+activo su 8 2
+actuo de 6 0
+acuchillo al 8 0
+acusare de 8 0
+acuso al 9 2
+adivine sus 6 0
+afecto al 6 1
+afecto la 6 0
+afecto mucho 40 0
+afecto tanto 10 0
+afeito mis 11 0
+aflojo un 7 1
+agarrare el 16 0
+agarrare tus 9 0
+agarre una 20 2
+agarro al 27 6
+agarro del 28 0
+agarro el 41 4
+agarro mi 7 0
+agarro su 8 1
+agarro un 11 0
+agarro una 45 4
+agarro varias 5 0
+agoto el 5 0
+agrego un 14 4
+aguante todo 11 2
+aguante tu 5 0
+aguanto esas 5 1
+ahorrare el 12 0
+ahorre un 7 1
+aislo de 8 0
+aislo una 7 0
+ajustare los 5 0
+alabare al 5 0
+alargo la 12 0
+alcanzo al 8 1
+alcanzo el 25 5
+alcanzo la 11 3
+alcanzo los 10 1
+alcanzo un 13 0
+alcanzo una 22 0
+alegre mucho 5 0
+alegro su 8 2
+alejare de 13 0
+alejare tanto 6 0
+alejo del 6 1
+alimentare tus 8 0
+alimente de 8 0
+allano un 5 0
+allano una 5 0
+alojo el 9 0
+alquilare un 16 4
+alquilare una 7 0
+alquile la 9 1
+alquile un 28 0
+alquile una 18 1
+alquilo un 25 4
+alquilo una 9 0
+altere un 7 0
+altero la 19 1
+alzare la 10 0
+alzare mi 10 0
+alzo el 9 0
+amarrare el 5 0
+amase mi 6 0
+amenazo de 6 0
+amenazo el 20 0
+anotare sus 6 0
+anote un 11 0
+anoto un 12 0
+anulare la 5 0
+anuncio la 19 5
+anuncio su 6 0
+anuncio un 18 0
+apagare el 11 0
+apagare esta 5 0
+apago el 38 8
+apago la 21 5
+apartare de 9 0
+apartare tu 5 0
+aparto de 15 3
+aparto la 7 2
+aplasto los 10 1
+aporto mucho 5 0
+apostare mis 8 0
+aposte el 6 0
+aprecio de 20 2
+aprecio las 6 0
+apretare el 5 0
+apretare mis 6 0
+aprete el 13 2
+apreto el 31 0
+apreto mi 7 0
+aprobare su 9 0
+aprobe el 5 1
+aprobo el 29 0
+aprobo ese 14 0
+aprobo la 31 0
+aprovechare la 6 0
+aprovechare mis 5 0
+aproveche la 18 2
+aproveche mi 11 1
+aprovecho de 20 0
+apunto la 8 0
+armo la 5 0
+armo una 23 2
+arrancare el 21 5
+arrancare la 42 4
+arrancare las 19 0
+arrancare los 28 0
+arrancare tu 9 1
+arranco la 57 17
+arrastro el 6 0
+arrebatare el 6 0
+arrebate al 5 0
+arrebate el 6 0
+arrebato la 9 0
+arrebato un 7 0
+arreglare de 21 2
+arreglare las 13 0
+arreglare todo 18 1
+arreglare un 5 0
+arreglare una 10 1
+arreglo nuestra 6 0
+arreglo sus 6 0
+arreglo todo 9 2
+arrestare la 13 0
+arresto al 7 0
+arriesgo su 24 1
+arrojo al 8 1
+arrojo de 11 0
+arrojo una 11 1
+arrollo una 6 0
+arruinare mi 8 0
+arruinare tu 7 0
+arruinare tus 6 0
+arruine al 5 0
+arruine mi 10 3
+arruine su 11 2
+arruino el 38 0
+arruino la 37 1
+arruino mi 39 8
+arruino todo 16 4
+arruino tu 17 0
+arruino un 8 0
+asalto otro 8 0
+asegurare de 183 9
+asegurare su 5 0
+aseguro el 7 1
+asesine al 5 0
+asuste al 5 0
+asuste de 5 1
+asuste mucho 7 0
+asusto al 6 1
+asusto de 8 1
+asusto mucho 6 2
+asusto tanto 24 5
+ataco al 18 1
+ataco de 6 0
+ataco el 25 1
+ataco nuestra 16 0
+atasco la 23 0
+atasco un 23 0
+atrapare al 6 0
+atrapare la 7 0
+atrape el 7 0
+atrapo al 14 0
+atrapo el 9 0
+atrapo la 26 0
+atrapo una 5 0
+atraso tu 6 0
+atravese el 16 0
+atraveso el 63 1
+atraveso la 40 0
+atropello un 55 0
+aumentare la 24 0
+aumento el 5 1
+aumento la 11 3
+autorizo la 7 0
+autorizo su 9 0
+avergonzo tanto 5 0
+averigue todo 6 0
+avisare al 12 1
+ayude mucho 5 0
+ayudo alguna 6 0
+ayudo el 6 0
+ayudo esta 9 0
+ayudo mucho 45 0
+bajare de 5 0
+bajare la 23 0
+bajare un 10 0
+baje todo 9 0
+bajo al 38 1
+bajo del 46 12
+baso su 8 0
+bateo esa 6 1
+borrare todo 5 0
+borre la 8 0
+borro el 5 0
+borro la 5 0
+boto la 14 0
+brindo unos 5 0
+broto la 8 0
+buscare al 7 0
+buscare algun 8 0
+buscare el 6 1
+buscare la 18 0
+buscare las 9 0
+buscare mi 10 0
+buscare mis 7 0
+buscare otra 8 0
+buscare otro 19 0
+buscare su 6 0
+buscare un 85 3
+buscare una 20 2
+cabreo mucho 5 0
+cago la 8 1
+calentare este 5 0
+calento la 8 0
+callo de 12 0
+cambiare de 35 0
+cambiare el 14 0
+cambiare la 18 0
+cambiare todo 9 0
+cambie los 18 3
+cambie todo 12 1
+cambie unos 5 0
+cambio la 120 25
+cambio su 110 14
+cambio todas 6 0
+cancelare la 9 0
+cancelo el 19 2
+cancelo la 33 4
+cancelo su 5 0
+cansare de 13 0
+canse de 136 16
+canso el 7 0
+cantare de 5 0
+cantare su 8 0
+cantare una 14 0
+canto la 7 1
+canto un 5 0
+capte la 7 0
+capte su 10 0
+capturo un 13 0
+capturo varios 8 0
+casare la 10 0
+castigo nuestro 9 0
+cause todo 5 0
+cause una 6 2
+causo algunos 11 0
+causo el 60 12
+causo esta 6 0
+causo este 6 0
+causo la 29 4
+causo mi 16 0
+causo mucha 8 0
+causo muchos 11 0
+causo ningun 5 0
+causo su 26 0
+causo todo 8 0
+causo tu 7 0
+causo un 26 4
+causo una 59 6
+cavare una 6 0
+cave esa 5 0
+cazo una 7 0
+celebro los 10 0
+cerrare el 15 0
+cerrare este 13 0
+cerrare la 37 0
+cerre de 6 0
+cerre el 19 1
+cerre la 47 4
+cerre los 28 0
+cerro el 37 1
+cerro esta 5 0
+cerro la 30 6
+cerro las 12 0
+cerro sus 5 0
+ceso el 5 0
+chantajeo al 6 0
+chantajeo la 5 0
+choco mi 14 0
+chupe todo 5 0
+clausuro la 9 0
+clavare tu 5 0
+clavare una 5 0
+clavo su 9 0
+cobrare el 11 0
+cobrare esta 5 0
+cobrare la 6 1
+cobre un 8 0
+cobro el 6 0
+colgo el 36 2
+colmo el 7 1
+colocare la 5 0
+coloco esa 7 0
+coloco la 14 4
+coloco mi 12 3
+coloco su 9 0
+comenzo de 7 0
+comenzo el 58 3
+comenzo ese 8 0
+comenzo este 6 0
+comenzo la 97 2
+comenzo su 28 1
+comenzo todo 29 6
+comenzo un 8 1
+comenzo una 33 2
+comprare algunas 6 0
+comprare de 7 0
+comprare el 8 0
+comprare otra 23 0
+comprare otro 20 0
+comprare tu 7 0
+comprare un 98 11
+comprare una 59 2
+comprare unas 6 0
+comprare unos 14 0
+compre algunas 5 0
+compre esa 18 0
+compre esta 7 0
+compre la 86 5
+compre las 10 2
+compre los 11 2
+compre mi 25 4
+compre otras 10 0
+compre todo 6 2
+compre un 136 35
+compro esas 10 1
+compro esos 6 0
+compro esta 15 4
+compro este 35 1
+compro mi 19 1
+compro su 9 0
+compro todas 7 0
+compro tus 5 0
+comprobare las 8 0
+comunicare de 7 0
+confeso el 17 0
+confeso su 11 1
+confiare mi 5 0
+confie el 12 4
+confirmo el 7 1
+confisco la 5 0
+conservare el 11 0
+considerare tu 5 0
+considerare un 12 0
+considere el 12 2
+considere mi 15 3
+considere un 26 4
+consultare al 8 0
+contacte la 5 1
+contagio el 7 0
+contare el 23 0
+contare la 21 2
+contare los 5 0
+contare mi 19 0
+contare toda 10 0
+contare todo 108 5
+contare un 30 2
+contare una 16 0
+conte algunas 6 0
+conte de 34 0
+conte del 5 0
+conte la 9 0
+conte las 5 0
+conte mi 17 0
+conte todo 32 0
+contestare tus 14 0
+contesto la 9 0
+contesto mi 12 0
+contesto tu 8 0
+continuare mi 6 0
+conto al 7 0
+conto de 28 0
+conto del 14 0
+conto el 20 0
+conto esa 11 1
+conto la 23 1
+conto los 20 0
+conto mucho 6 0
+conto otra 5 0
+conto su 13 0
+conto todo 95 9
+conto todos 5 0
+conto tu 6 0
+conto un 7 0
+conto una 40 0
+conto varias 6 0
+contrate al 6 0
+contrato el 13 4
+contrato otra 5 0
+contrato un 10 0
+controle toda 13 0
+convocare una 12 0
+convoco el 10 0
+convoco una 9 3
+cortare del 5 0
+cortare el 25 5
+cortare la 56 4
+cortare las 28 0
+cortare su 6 0
+cortare sus 7 0
+cortare tu 8 1
+corto esta 7 1
+corto este 10 1
+corto su 12 2
+corto sus 8 0
+costo algun 10 0
+costo el 11 3
+costo ese 6 0
+costo este 5 0
+costo la 26 0
+costo mucho 39 5
+costo su 8 0
+costo tanto 5 0
+costo un 39 3
+costo una 33 0
+creare un 6 0
+creo el 85 12
+creo este 9 3
+creo los 7 1
+creo un 49 14
+crio la 7 0
+crio mi 10 0
+cruzare cualquier 16 0
+cruzare de 7 0
+cruzare la 7 0
+cruzo de 8 0
+cruzo esa 5 0
+cruzo los 6 2
+cuadre mi 5 0
+cuidare al 5 0
+cuidare de 105 2
+cuidare del 16 0
+cuido sus 5 0
+cultive la 6 0
+curare tu 10 0
+cure todo 8 0
+curo el 10 1
+curo la 34 1
+declaro mi 9 0
+decreto la 6 0
+dedicare al 5 0
+dedico su 24 1
+dedico un 7 0
+dejare al 11 0
+dejare de 130 6
+dejare el 38 1
+dejare esta 8 0
+dejare este 29 0
+dejare la 64 0
+dejare los 9 0
+dejare mi 15 1
+dejare mis 5 0
+dejare su 8 0
+dejare todas 7 0
+dejare todo 13 1
+dejare un 10 1
+dejare una 34 2
+dejare unas 9 0
+deje tu 24 4
+deje unos 8 0
+dejo algun 14 0
+dejo ese 10 1
+dejo muchas 21 2
+dejo otra 13 2
+dejo su 139 11
+dejo sus 37 0
+dejo tu 23 6
+dejo un 149 23
+dejo una 183 10
+demandare al 5 0
+demande la 12 0
+demorare un 8 0
+demostrare mi 10 0
+demostre un 5 0
+demostro el 5 0
+demostro la 5 0
+demostro su 6 0
+denego la 8 0
+denuncie el 5 0
+denuncio el 5 0
+depositare un 5 0
+deposito el 12 1
+derramare su 6 0
+derrame el 26 2
+derramo un 7 2
+derramo una 8 0
+derribo el 15 0
+derribo la 5 0
+derribo una 5 0
+derrumbo este 8 0
+desabrocho el 5 0
+desactivo la 7 0
+desafio el 19 0
+desarrolle el 11 1
+desarrolle una 15 0
+desarrollo el 6 2
+desarrollo esa 7 0
+desarrollo un 9 1
+desarrollo una 8 0
+desato el 6 0
+desato la 5 0
+desayune tanto 9 0
+descansare los 5 0
+descansare un 5 0
+descargo todo 7 1
+descarto el 6 0
+descifre el 6 0
+descifro la 8 1
+desconecte los 5 0
+desconecto la 12 0
+desconecto nuestra 6 0
+descuido su 7 0
+descuido sus 6 0
+desencadeno una 17 0
+desenterre el 5 0
+deseo muchas 6 0
+deserto de 5 0
+designo el 6 0
+desmonto mi 7 1
+desperdicio su 26 0
+despertare tu 7 0
+desperte del 7 0
+desperte el 12 0
+desperte esta 24 3
+desperte los 5 0
+desperte una 7 0
+desperto al 13 1
+desperto de 8 1
+desperto la 6 0
+desplego una 5 0
+destrozare la 15 0
+destrozo el 29 3
+destrozo ese 6 1
+destrozo la 24 4
+destrozo mi 12 1
+destrozo su 8 0
+destrozo tu 9 0
+destrozo un 9 0
+desvie todo 5 0
+dibuje de 6 0
+dibuje un 7 2
+disfrutare mi 5 0
+disfrute mucho 5 0
+disfrute nuestra 9 0
+disloco el 5 1
+disparare las 11 0
+disparare una 7 0
+dispare la 19 3
+dispare mi 7 0
+disparo del 9 3
+disparo esta 5 0
+disparo la 8 0
+disparo un 28 5
+disparo una 23 1
+doblare el 7 0
+dominare el 10 1
+done la 5 0
+dono su 6 0
+dude de 31 5
+duplicare su 5 0
+duplicare tu 6 0
+duro mucho 21 1
+duro poco 5 0
+duro una 21 1
+duro unos 6 0
+duro varios 26 0
+echare de 132 3
+echare la 10 0
+echare las 25 0
+echare mi 6 0
+echare mucho 5 0
+echare otro 5 0
+echare un 72 6
+echare una 41 0
+eche al 16 0
+eche de 90 12
+echo los 7 2
+efectuo el 5 0
+elaboro este 14 0
+elevo la 5 0
+elimino las 9 0
+elogio la 7 0
+empezare al 15 0
+empezare de 8 0
+empezare el 6 0
+empezare mi 7 2
+empezare una 6 0
+empezo de 10 0
+empezo el 107 7
+empezo esta 10 0
+empezo la 100 3
+empezo las 6 0
+empezo mi 12 0
+empezo otra 22 2
+empezo su 19 0
+empezo todo 82 1
+empezo tu 6 0
+empezo un 25 0
+empezo una 17 0
+empleare el 6 0
+empleo su 7 1
+empujo al 27 0
+empujo de 5 0
+empujo el 9 2
+enamore de 167 51
+enamore del 13 1
+enamoro del 11 0
+encaje mis 9 0
+encanto el 22 3
+encanto ese 5 1
+encanto este 8 0
+encanto la 28 5
+encanto su 21 0
+encanto tu 12 0
+encargare de 354 11
+encargare del 23 7
+encargare el 5 0
+encargo la 7 1
+encargo mucho 11 0
+encargo un 9 0
+encerrare al 7 0
+encontrare al 16 3
+encontrare alguna 5 0
+encontrare de 5 0
+encontrare el 38 1
+encontrare la 49 2
+encontrare mi 32 2
+encontrare otro 28 0
+encontrare otros 8 0
+encontrare su 5 0
+encontrare un 29 0
+encontrare una 49 1
+encontre al 29 3
+encontre de 12 0
+encontre el 167 8
+encontre ese 14 3
+encontre esta 50 0
+encontre estas 11 0
+encontre este 25 0
+encontre estos 6 0
+encontre la 91 5
+encontre las 17 0
+encontre los 8 0
+encontre mi 39 2
+encontre mis 7 0
+encontre otra 11 0
+encontre otro 11 1
+encontre su 15 1
+encontre tu 22 0
+encontre un 222 14
+encontre una 143 14
+encontre unos 14 0
+encontro al 17 1
+encontro alguna 12 0
+encontro el 132 6
+encontro esa 15 0
+encontro esta 9 0
+encontro este 10 1
+encontro la 84 4
+encontro los 10 0
+encontro mi 6 0
+encontro otra 12 0
+encontro otro 16 0
+encontro su 41 0
+encontro un 139 2
+encontro una 113 6
+encontro varios 5 0
+enfade tanto 8 1
+enfado al 6 0
+enfado mucho 8 0
+enfermo mi 12 3
+enfrentare al 8 1
+enfrentare mi 39 1
+enfrente tu 6 0
+engancho la 6 0
+enoje mucho 5 0
+enojo mucho 10 1
+ensuciare otra 11 0
+ensucie el 15 1
+ensucie todo 9 0
+ensucio la 8 0
+enterare de 15 1
+enterro el 9 0
+enterro la 7 0
+entregare al 6 0
+entregare el 10 0
+entrego su 26 4
+entrego todo 6 0
+entrego un 23 2
+entro de 16 2
+entro el 25 8
+entro esa 5 0
+entro mucha 8 0
+entro ningun 6 0
+entro un 41 5
+entro una 15 0
+enviare de 10 0
+enviare el 18 0
+enviare la 19 0
+enviare mi 12 1
+enviare mis 7 0
+enviare sus 9 0
+enviare un 105 1
+enviare una 62 6
+envie al 9 3
+envie de 7 0
+envie el 17 1
+envie esos 5 0
+envie la 10 0
+envie las 5 1
+envie mi 5 0
+envie muchos 6 0
+envie ningun 9 0
+envie todos 6 1
+envie un 45 7
+envie una 27 1
+envie unas 15 2
+equivoco de 29 5
+escalare la 8 0
+escale el 8 1
+escaneo mi 5 0
+escapo de 105 16
+escapo del 33 1
+escapo el 29 0
+escapo la 20 1
+escapo su 5 0
+escuchare el 8 0
+escuchare mis 9 0
+escuchare un 8 2
+escuche esa 9 1
+escuche mucho 9 0
+escuche muchos 5 1
+escuche su 20 2
+escuche una 32 4
+escucho el 25 5
+escucho las 15 2
+escucho todo 7 1
+esperare al 18 0
+esperare el 21 0
+esperare su 6 0
+esperare tanto 10 0
+esperare todo 7 0
+esperare tu 13 0
+esperare un 8 1
+esperare una 14 0
+espere mucho 19 0
+espere tanto 7 1
+espere toda 28 1
+espere todo 9 0
+espero tanto 6 1
+espero toda 7 0
+esquive algunas 10 0
+estallo el 5 1
+estallo la 20 0
+estallo una 19 0
+estare al 34 2
+estare de 74 2
+estare el 5 0
+estare todo 10 1
+estare un 5 0
+este al 84 17
+este mucho 6 0
+estiro la 22 0
+estrecho la 6 0
+estrello el 5 0
+estrello un 6 0
+estropeo el 8 2
+estropeo esa 5 0
+estropeo la 15 1
+estudie el 10 0
+estudie las 11 2
+estudie los 6 1
+estudie mucho 10 3
+estudie su 14 0
+evacue toda 7 0
+evitare los 5 0
+evito una 6 0
+exagere mi 13 1
+exagere un 8 1
+examinare el 5 0
+examine la 11 3
+explicare de 7 0
+explicare el 5 0
+explicare la 5 0
+explicare todo 85 5
+explico al 8 0
+explico la 12 1
+explico su 9 3
+exploto el 8 0
+exploto la 11 3
+exploto su 13 0
+exploto un 10 0
+exploto una 12 1
+expresare mi 11 0
+expreso su 6 0
+fabrico el 16 1
+fabrico una 5 0
+facilito el 10 1
+facilito la 5 0
+falle alguna 7 0
+fallo el 25 1
+fallo otro 7 0
+fallo un 9 0
+falto poco 9 1
+falto un 15 1
+fijare el 5 0
+fijare la 11 0
+fijare una 8 0
+filmare los 7 0
+filme las 5 0
+filtro la 8 0
+financio la 5 0
+firmare los 14 0
+firme una 9 3
+firmo el 26 2
+firmo la 13 2
+firmo su 14 0
+firmo una 9 0
+formo el 18 0
+formo esa 6 0
+formo un 6 0
+formo una 9 1
+formule esa 10 0
+forro la 13 0
+forzare la 7 0
+forzo la 11 0
+fotografio el 9 0
+fracase al 6 0
+fracaso un 9 0
+fugo de 8 0
+fugo la 9 0
+fumare un 6 0
+funciono el 7 1
+funciono la 21 1
+fundo ese 8 0
+fundo la 8 0
+fundo los 6 0
+ganare de 31 0
+ganare el 12 0
+ganare la 10 0
+ganare los 6 0
+ganare tu 8 0
+gane esa 10 0
+gane ese 15 0
+gane este 9 2
+gane mi 18 0
+gane mis 15 0
+gane un 61 10
+gane unos 20 0
+gano de 19 4
+gano el 148 18
+gano esa 8 0
+gano otra 5 1
+gano su 20 6
+gano un 42 3
+gano una 22 5
+gastare mi 14 1
+gaste mi 5 1
+gaste una 5 0
+gasto mucho 6 1
+genero la 6 0
+genero muchos 7 0
+gobernare el 11 0
+golpeare la 8 0
+golpeare tu 5 0
+golpee al 9 0
+golpee la 49 14
+golpeo al 17 2
+golpeo de 9 1
+golpeo el 21 7
+golpeo la 46 8
+golpeo su 10 0
+golpeo una 11 1
+grabe el 8 1
+grabe un 9 1
+grabo un 5 0
+grabo varios 5 0
+gradue de 18 0
+graduo de 16 0
+grito el 12 0
+grito su 6 1
+guardare el 11 0
+guardare esta 5 1
+guardare este 6 0
+guardare mi 5 0
+guardare su 15 3
+guardare un 23 0
+guarde algunas 6 0
+guarde todo 9 1
+guarde tu 9 2
+guardo su 7 1
+gusto el 129 32
+gusto esa 15 3
+gusto ese 11 0
+gusto la 147 15
+gusto mi 42 7
+gusto mucho 84 15
+gusto su 25 5
+gusto tanto 11 3
+hablare de 95 3
+hablare del 11 0
+hable mucho 7 1
+hablo al 23 4
+hablo el 32 9
+hablo mucho 35 8
+hallare la 13 0
+hallare otra 11 0
+hallare un 6 0
+halle estas 10 0
+halle este 25 0
+halle la 23 0
+halle los 5 0
+halle otro 6 0
+halle tu 9 0
+halle un 26 7
+halle una 14 0
+hallo el 38 5
+hallo las 6 2
+hallo los 12 0
+hallo su 13 0
+hallo un 38 11
+hallo una 11 0
+hallo unos 11 0
+harte de 133 4
+herede de 8 0
+herede el 21 1
+herede la 11 0
+herede su 11 1
+heredo de 6 0
+heredo un 10 0
+humillo ningun 5 0
+identifico al 7 0
+identifico los 30 2
+ideo una 11 0
+ignorare las 6 0
+ilumino los 5 0
+imagine al 11 0
+impacto mucho 6 2
+impresione al 14 0
+impresiono de 5 0
+impresiono la 6 0
+impresiono mucho 5 0
+improvisare otra 5 0
+improvise un 13 1
+incauto de 5 0
+incendie mi 5 0
+informare al 14 0
+informare de 21 0
+informo de 39 6
+informo el 7 0
+inhalo el 7 0
+inicie una 6 2
+inicio el 18 6
+inicio esta 6 2
+inicio la 34 7
+inicio todo 24 0
+inicio un 13 0
+inicio una 7 0
+inspire una 6 1
+inspiro un 5 0
+instale una 6 0
+instalo el 6 0
+instalo un 5 0
+insulto mi 8 0
+intentare de 11 0
+intentare otra 11 0
+intentare un 5 0
+intente todas 5 0
+intente todo 41 1
+intente un 15 1
+intento un 14 2
+intento una 8 1
+intercepto una 18 0
+interpretare mi 6 0
+interprete un 13 0
+interpreto su 6 0
+interrogo al 16 0
+interrogo la 9 0
+inventare una 6 0
+invente el 17 0
+invente los 6 0
+invento el 78 7
+invento estas 8 0
+invento este 10 0
+invento la 34 2
+invento los 8 1
+invento un 12 3
+invento una 15 0
+investigare todas 5 0
+invitare una 6 0
+invite al 7 1
+invito el 7 1
+inyecte unos 6 0
+jalo el 5 1
+jugare al 8 0
+jugare alguna 8 0
+jugare este 6 0
+jugo al 13 2
+jugo el 21 1
+jugo una 20 1
+lanzare al 6 0
+lanzare un 10 0
+lanzo la 6 1
+lanzo su 6 0
+lanzo un 15 5
+lanzo una 12 0
+largare de 9 2
+lastime el 14 1
+lastime la 41 1
+lastimo la 26 4
+lastimo tanto 18 0
+lavare las 9 0
+lavare los 5 0
+lave las 23 3
+lavo el 14 4
+lavo nuestra 16 0
+lego su 5 0
+levante de 6 2
+levante esta 9 1
+levanto al 19 0
+levanto de 23 4
+levanto su 6 2
+libero al 5 0
+libero del 9 0
+libero una 6 0
+librare de 22 1
+liderare tu 9 0
+limpiare el 11 0
+limpiare las 6 0
+limpiare los 7 0
+limpie todo 14 0
+limpie tu 10 0
+llamare al 156 3
+llamare cada 6 0
+llamare de 39 0
+llamare el 10 0
+llamare esta 6 0
+llamare este 15 0
+llamare la 9 0
+llamare otra 13 0
+llamare su 6 0
+llamare una 6 0
+llame esta 19 2
+llamo otro 15 0
+llamo su 30 8
+llamo tu 48 1
+llegare al 20 1
+llego al 144 30
+llego algun 8 0
+llego de 64 18
+llego del 15 0
+llego el 503 26
+llego ese 10 2
+llego esta 30 1
+llego este 27 2
+llego la 383 17
+llego mi 60 1
+llego mucho 5 0
+llego nuestra 5 1
+llego otro 9 0
+llego su 28 2
+llego tu 30 3
+llego un 150 7
+llego una 71 13
+llenare tu 5 0
+llevare al 154 5
+llevare algunas 7 0
+llevare de 66 7
+llevare el 62 11
+llevare esa 20 1
+llevare esta 19 1
+llevare estas 24 3
+llevare este 27 2
+llevare la 59 2
+llevare las 23 1
+llevare los 7 0
+llevare mi 13 0
+llevare mis 5 1
+llevare su 9 0
+llevare todo 12 0
+llevare un 25 1
+llevare una 38 1
+llevare unos 23 0
+llevo sus 8 2
+llevo tanta 13 0
+lloro la 5 0
+lloro un 12 3
+localizo otro 11 0
+localizo un 19 0
+logre ese 6 0
+logre un 9 0
+logro aquel 7 0
+logro el 6 2
+logro un 6 1
+lucho mucho 6 1
+machacare el 9 0
+machacare la 13 0
+machacare tu 8 0
+machaco cada 8 0
+machaco el 10 0
+mandare al 17 3
+mandare el 9 0
+mandare la 13 0
+mandare un 27 5
+mandare una 35 0
+mande mi 5 0
+mando ese 9 0
+mando las 6 1
+mando una 44 12
+manejo ese 6 0
+manifeste al 6 0
+manipule las 9 0
+manipulo mi 8 0
+maquille mis 7 0
+marcare la 16 0
+marcho al 11 1
+marcho de 27 9
+marcho tu 5 0
+matare al 79 3
+matare de 20 0
+matare un 7 0
+mate muchos 8 0
+mato al 265 28
+mato de 28 9
+mato el 35 0
+mato esta 5 1
+mato la 48 0
+mato su 5 1
+mato un 37 4
+mato una 15 0
+mejoro la 8 0
+mejoro mucho 5 1
+mejoro un 7 0
+mencionare el 9 0
+mencione la 8 0
+mencione las 5 0
+mencione su 5 0
+mencione sus 7 1
+mencione un 7 1
+menciono alguna 12 0
+menciono el 22 4
+menciono la 25 0
+menciono las 16 2
+menciono mi 19 0
+menciono su 15 1
+menciono tu 7 1
+menciono una 7 1
+meneo la 6 0
+mire una 7 1
+miro de 9 3
+miro una 17 4
+moje toda 5 0
+moje todo 6 0
+mojo la 11 0
+molesto al 11 0
+molesto el 6 2
+molesto mi 8 2
+monte un 7 0
+monto el 6 0
+monto su 16 0
+monto una 8 2
+mostrare algunos 6 0
+mostrare el 54 8
+mostrare la 42 10
+mostrare los 5 0
+mostrare mi 27 1
+mostrare su 6 1
+mostrare toda 13 0
+mostrare todo 19 0
+mostrare todos 12 0
+mostrare un 6 0
+mostrare una 28 3
+mostre el 15 0
+mostre mi 20 0
+mostre todos 6 0
+mostre tu 7 0
+mostro el 19 3
+mostro la 13 0
+mostro su 20 1
+mostro sus 7 2
+mostro tu 6 0
+mostro un 43 1
+mostro una 48 1
+movilizo al 11 0
+mudare de 7 1
+mude al 8 0
+mude de 14 0
+mude el 12 0
+necesitare el 6 0
+necesitare la 7 1
+necesitare mi 5 0
+necesitare otra 5 0
+necesitare su 20 0
+necesitare sus 8 0
+necesitare tu 14 2
+necesitare un 44 0
+necesitare una 28 3
+negare la 5 0
+nego el 23 0
+nego la 10 0
+nego su 8 0
+nego todo 10 0
+negocie una 12 0
+nombro las 6 0
+nombro su 5 0
+note su 10 2
+note una 7 2
+observare las 7 0
+ocasiono un 6 0
+oculto las 16 5
+ocupare de 340 7
+ocupare del 33 1
+ocupo el 5 1
+odie esa 10 0
+olvidare de 49 4
+olvidare el 23 2
+olvidare esa 5 0
+olvidare ese 7 0
+olvidare esta 10 1
+olvidare la 20 1
+olvidare su 7 1
+olvidare sus 8 0
+olvide mis 18 2
+olvide tu 33 1
+olvide una 15 2
+olvido esa 5 0
+olvido la 54 14
+olvido su 49 9
+olvido tu 8 2
+operare el 6 0
+opere de 6 0
+ordenare su 5 0
+ordenare un 5 0
+ordenare una 6 2
+ordene un 23 4
+ordeno al 5 0
+ordeno el 37 11
+ordeno mi 9 0
+ordeno su 8 2
+ordeno un 7 1
+ordeno una 7 1
+organizare una 9 0
+organizo la 9 0
+organizo un 7 2
+organizo una 27 3
+otorgo nuestros 6 1
+pagare el 58 4
+pagare la 64 1
+pagare los 6 0
+pagare mi 6 0
+pagare todas 5 0
+pagare todo 9 0
+pagare un 20 0
+pago mi 14 1
+pago su 26 2
+pago todas 5 0
+paralizo la 5 0
+paralizo tanto 5 0
+parare de 6 0
+paro el 38 8
+paro la 8 2
+parpadeo los 20 0
+parpadeo un 21 1
+pasare de 15 1
+pasare el 58 7
+pasare esta 9 0
+pasare la 73 2
+pasare mi 7 1
+pasare su 10 0
+pasare un 5 0
+pasare una 8 0
+pase cada 9 1
+pase estos 5 0
+pase las 7 2
+pase los 29 3
+pase mi 33 1
+pase mis 6 1
+pase muchas 7 0
+pase mucho 27 3
+pase tantas 5 0
+pase tanto 5 0
+pase toda 25 8
+pase todas 6 0
+paso algun 10 0
+paso alguna 6 1
+paso aquel 8 0
+paso aquella 8 0
+paso esa 31 4
+paso la 207 62
+paso mi 7 2
+paso otra 6 0
+paso su 24 1
+paso tanto 6 2
+paso todas 11 0
+pateare el 38 5
+pateare las 9 2
+pateare su 6 2
+pateo el 24 2
+pateo la 9 3
+patino un 7 0
+pegare de 6 0
+pegare tanto 6 0
+pegare un 16 1
+pego al 30 4
+pego el 6 0
+pego la 14 4
+pego varias 6 0
+peleo mucho 7 1
+penetro cada 15 0
+penetro el 8 0
+pense al 9 0
+pense de 37 0
+pense esta 7 0
+pense la 6 0
+pense mucho 22 0
+pense tu 10 1
+pense unas 5 0
+penso de 7 0
+penso el 14 0
+perdonare la 36 2
+perforo el 7 1
+pescare una 5 0
+pico una 12 3
+pincho un 8 0
+pinte el 5 0
+pinto al 9 0
+pinto de 5 0
+pinto la 6 0
+pinto todo 7 1
+pinto todos 5 0
+pinto una 16 2
+piso una 5 0
+planee todo 14 1
+planee unas 6 0
+planeo cada 5 1
+planeo el 10 0
+planeo todo 28 1
+planeo un 8 0
+plantare este 15 0
+plante esas 5 0
+plante mi 16 0
+planteo su 8 0
+planto mi 6 1
+planto un 9 0
+planto una 6 0
+preguntare al 10 1
+preguntare de 32 1
+preguntare otra 24 0
+preguntare una 28 0
+pregunte de 20 0
+pregunte el 5 0
+pregunte tu 14 2
+preocupare de 8 1
+preocupe mucho 7 0
+preparare el 23 0
+preparare la 23 0
+preparare los 9 0
+preparare su 7 0
+preparare un 65 5
+preparare una 31 0
+preparare unos 12 3
+preparo su 6 1
+preparo todo 19 3
+presencie un 5 0
+presencie una 7 0
+presencio el 29 0
+presencio un 6 2
+presentare al 31 0
+presentare mi 22 0
+presentare una 16 0
+presento su 17 0
+presento un 14 4
+prestare el 5 0
+prestare la 9 0
+prestare mi 5 0
+preste mi 22 0
+presto la 11 1
+presto su 13 0
+probare la 8 0
+probare un 5 0
+probe el 5 0
+probe la 8 0
+probe todo 18 2
+probo el 18 1
+programe un 6 0
+proporcionare una 6 0
+proporciono el 5 0
+provoco el 25 1
+provoco ese 6 1
+provoco la 34 3
+provoco un 20 0
+provoco una 17 0
+publicare los 5 0
+publicare mi 18 1
+publico este 5 0
+publico la 11 2
+publico su 6 0
+quebre el 5 0
+quebre tus 6 0
+quebre una 29 3
+quebro el 14 0
+quebro la 28 1
+quebro su 18 0
+quedare de 17 0
+quedare el 9 0
+quedare todo 9 0
+quedare un 52 4
+quedare una 11 0
+quedare unos 8 0
+quede toda 14 1
+quedo de 28 7
+quedo del 6 0
+quedo el 33 7
+quedo mi 11 1
+quedo otro 10 0
+quedo toda 5 0
+quemare el 5 1
+quemare este 11 0
+quemare la 37 0
+quemare todo 6 0
+queme mi 12 4
+queme todos 5 0
+quemo el 18 1
+quemo la 26 1
+quemo las 23 3
+quemo mi 12 0
+quemo su 13 1
+quemo sus 6 0
+quemo toda 8 0
+quitare de 39 1
+quitare el 40 0
+quitare la 51 5
+quitare las 6 0
+quitare los 22 0
+quitare tu 7 0
+quitare un 11 0
+quite todo 10 1
+quite tu 11 1
+quito del 11 2
+quito esa 20 0
+quito ese 10 0
+quito las 18 1
+quito mis 7 1
+quito su 6 0
+quito todo 11 3
+quito una 17 0
+rape de 6 0
+rascare la 7 0
+rastreo la 9 0
+realizare la 6 0
+realizare un 5 0
+realizo el 7 1
+realizo la 18 0
+realizo muchas 7 0
+realizo un 32 0
+realizo una 12 3
+realizo unas 5 0
+rechazo el 30 3
+rechazo las 5 1
+recito un 6 0
+reclamo el 7 2
+recobre la 5 0
+recobro el 9 0
+recomendare una 7 0
+recomendo este 5 0
+recomendo un 9 1
+recordare el 8 0
+recordare todo 6 0
+recorde algunas 6 0
+recorde el 7 0
+recorde esa 9 0
+recorde la 8 0
+recorde todo 5 0
+recordo esa 7 0
+recordo la 6 0
+recordo un 5 0
+recuperare mi 21 0
+recupero de 6 1
+recupero el 5 1
+recupero su 20 1
+redacto su 9 0
+refrescare la 6 0
+regalo ese 18 1
+regalo este 9 0
+regalo mi 45 1
+registrare todo 7 0
+regresare al 17 1
+regresare este 5 0
+regresare otra 7 0
+regresare su 13 0
+regrese cada 8 0
+regreso aquella 6 0
+regreso otra 9 2
+reitero varias 8 0
+rellenare la 5 0
+renuncio esta 8 0
+reparare los 7 0
+reparo el 10 0
+reporto un 14 3
+reprobe la 10 0
+rescato de 24 1
+rescato del 8 0
+rescato su 7 0
+reserve el 9 2
+reserve este 27 0
+reserve un 34 4
+reserve una 8 1
+respetare el 15 0
+respetare la 9 0
+restaurare tu 5 0
+restauro esta 6 1
+resucito de 9 0
+resucito el 6 0
+resulto de 6 1
+resulto la 11 0
+retire de 25 5
+retire esta 13 1
+retire mi 8 0
+retractare de 10 0
+retrasare el 8 0
+revelare el 8 0
+revelo la 17 1
+revelo mi 7 0
+revelo su 12 0
+reventare la 5 0
+revento los 12 0
+revento un 8 0
+revento una 10 1
+revisare el 10 0
+revisare ese 6 0
+revisare la 22 0
+revisare los 5 0
+revise los 50 11
+revise mi 6 0
+revise mis 5 0
+revise todo 27 4
+revise tu 21 0
+revise tus 6 0
+reviso la 5 1
+revoco su 7 0
+robare el 11 0
+robare esa 9 0
+robe de 24 1
+robe del 10 1
+robe esas 6 0
+robe tus 8 0
+robe un 24 5
+robe una 32 4
+robo el 135 18
+robo esos 5 0
+robo este 5 1
+robo la 95 27
+robo las 26 0
+robo los 16 2
+robo mi 104 25
+robo mis 11 0
+robo nuestro 19 0
+robo su 35 2
+robo todo 12 0
+robo todos 7 0
+robo tu 13 1
+robo un 62 12
+robo una 23 2
+robo unos 13 0
+rozo la 5 0
+rozo tu 7 0
+saboteo los 23 1
+sacare de 137 8
+sacare del 5 0
+sacare el 16 0
+sacare la 38 1
+sacare las 17 0
+sacare los 17 2
+sacare mi 9 1
+sacare mis 7 1
+sacare su 5 0
+sacare un 6 0
+sacare una 12 1
+saco al 10 3
+saco esa 15 1
+saco ese 13 0
+saco estas 8 0
+saco este 8 0
+saco su 23 2
+saco todo 14 2
+sacrifico su 9 1
+saltare de 5 0
+salte mi 5 0
+salto la 36 3
+salvare las 25 1
+salve de 12 3
+salve una 7 0
+salvo la 301 63
+salvo nuestra 6 0
+salvo nuestras 6 1
+sangro mucho 5 0
+saqueo el 7 0
+seco el 10 1
+seco la 8 2
+seco todo 5 0
+secuestro al 6 0
+secuestro el 6 1
+selle mi 7 0
+sello esa 8 0
+sello mi 10 0
+sentare al 7 0
+sento al 5 0
+sento la 6 0
+separo del 12 1
+separo la 15 0
+significo el 5 0
+significo mucho 45 1
+simulo su 18 0
+sobrecargo el 5 0
+sobrepaso la 6 0
+sobro la 9 0
+sobro un 5 0
+solicitare un 7 0
+solicite un 7 0
+solte la 5 0
+solte las 8 0
+solto el 12 0
+solto la 7 0
+solto un 15 1
+soluciono el 21 1
+sono el 36 0
+sono la 17 0
+soporte mucha 6 0
+suicido de 6 1
+suicido el 11 0
+suicido la 7 0
+suicido tu 7 0
+suicido un 5 0
+suministro toda 11 0
+supere un 8 0
+supero el 12 3
+supero la 5 1
+supervisare la 5 0
+susurro su 7 0
+taladro un 5 0
+talle una 6 0
+tapo el 5 1
+tardare mucho 110 1
+tardare un 44 0
+tardare una 16 0
+tardare unos 5 0
+tarde mucho 31 5
+tarde tanto 11 1
+tardo tanto 22 0
+terminare de 18 0
+terminare este 6 0
+terminare la 15 0
+terminare los 5 0
+terminare mi 20 1
+termino el 156 11
+termino la 139 22
+termino su 44 0
+termino todo 10 3
+termino tu 14 0
+tirare del 6 0
+tirare la 19 0
+tirare los 6 0
+tirare todo 6 0
+tiro las 10 3
+tiro los 6 2
+tiro mis 6 0
+tiro su 12 0
+tiro un 54 9
+tocare el 7 0
+tocare la 11 0
+tocare los 7 0
+toco mi 12 4
+toco su 8 2
+tolerare esa 6 0
+tolerare esta 9 0
+tolerare sus 9 0
+tolero tanto 5 0
+tomare al 10 0
+tomare de 9 1
+tomare el 112 14
+tomare esa 13 0
+tomare ese 20 0
+tomare esta 7 1
+tomare este 9 2
+tomare la 56 8
+tomare las 12 0
+tomare los 11 0
+tomare mi 26 1
+tomare otra 22 0
+tomare otro 11 0
+tomare su 19 0
+tomare sus 12 0
+tomare todo 14 0
+tomare un 124 14
+tomare una 106 12
+tomare unas 11 0
+tome aquel 5 0
+tome de 29 8
+tome del 5 1
+tome muchas 7 0
+tome otra 15 2
+tome tanto 7 0
+tome tu 35 6
+tome unas 19 3
+tomo de 43 13
+tomo esta 28 1
+tomo los 15 5
+tomo muchas 8 0
+tomo otra 25 0
+tomo sus 19 3
+tomo tanto 9 0
+trabajare mucho 5 0
+trabaje de 25 8
+trabaje el 5 0
+trabaje mucho 14 0
+trabaje tantos 18 0
+trabaje toda 21 1
+trabaje todo 16 0
+trabaje un 7 0
+trabo la 11 0
+trago el 20 0
+trago un 5 1
+trago una 19 2
+tranquilizo otra 11 0
+traspaso la 5 0
+trastorno la 11 0
+tratare de 382 21
+trate una 8 0
+utilizare la 7 0
+utilizo la 7 1
+utilizo mucha 5 0
+utilizo nuestra 5 0
+utilizo un 6 0
+vacio los 6 0
+vacio un 17 2
+vendo las 5 0
+vengare de 10 0
+vengare tu 53 1
+verifico el 5 0
+viajare un 10 0
+viajo un 8 1
+vigilare la 6 0
+violare los 5 0
+violo el 15 0
+violo la 7 2
+viro un 8 0
+visite el 5 0
+visite la 8 1
+visito el 5 0
+visito esta 5 0
+visito la 5 0
+visito su 5 0
+volare la 41 3
+volare los 41 2
+volare mi 6 0
+volare tu 19 0
+vole el 12 3
+vole las 12 0
+vole los 7 0
+volo de 5 1
+volo el 9 1
+volo la 81 3
+volo los 14 1
+volo todo 11 0
+volo un 11 0
+volo una 19 0
+voltee un 13 0
+zafo la 5 0
+zafo un 79 0
+"""
+
 }
