@@ -631282,1995 +631282,1995 @@ vuelvo
     ]
 
     private static let p12VerbFormsRaw = """
-abandonada
-abandonado
-abogada
-abogado
-abraza
-abrazas
-abrazo
-abrela
-abrelas
-abrelo
-abrelos
-absorbida
-absorbido
-aburrida
-aburrido
-abusada
-abusado
-acabada
-acabado
-aceptada
-aceptado
-acertada
-acertado
-acompanada
-acompanado
-acordada
-acordado
-acosa
-acosas
-acoso
-acostada
-acostado
-acostumbrada
-acostumbrado
-activa
-activada
-activado
-activas
-activo
-actualizada
-actualizado
-acumulada
-acumulado
-acusada
-acusado
-adaptada
-adaptado
-adelantada
-adelantado
-adivina
-adivinas
-adivino
-adjunta
-adjuntas
-adjunto
-admitida
-admitido
-adoptada
-adoptado
-adquirida
-adquirido
-afectada
-afectado
-afeitada
-afeitado
-afilada
-afilado
-agachada
-agachado
-agarrada
-agarrado
-agitada
-agitado
-agotada
-agotado
-agradecerle
-agradecerles
-agradecida
-agradecido
-ahogada
-ahogado
-ahumada
-ahumado
-aislada
-aislado
-ajustada
-ajustado
-alcanzada
-alcanzado
-alejada
-alejado
-alimenta
-alimentada
-alimentado
-alimentas
-alimento
-alineada
-alineado
-alquilada
-alquilado
-alta
-altas
-alterada
-alterado
-alto
-alucinante
-amarga
-amargada
-amargado
-amargas
-amargo
-amarrada
-amarrado
-amenazada
-amenazado
-amplia
-amplias
-amplio
-anadida
-anadido
-analizada
-analizado
-anima
-animada
-animado
-animas
-animo
-anotada
-anotado
-anticipada
-anticipado
-anulada
-anulado
-anuncia
-anuncias
-anuncio
-apagada
-apagado
-apartada
-apartado
-aplastada
-aplastado
-aplicada
-aplicado
-apoya
-apoyada
-apoyado
-apoyas
-apoyo
-apreciada
-apreciado
-apresurada
-apresurado
-apretada
-apretado
-aprobada
-aprobado
-apunalada
-apunalado
-apuntada
-apuntado
-apurada
-apurado
-armada
-armado
-arrancada
-arrancado
-arrastrada
-arrastrado
-arrebatada
-arrebatado
-arregla
-arreglada
-arreglado
-arreglas
-arreglo
-arresta
-arrestada
-arrestado
-arrestas
-arresto
-arriesgada
-arriesgado
-arrojada
-arrojado
-arrugada
-arrugado
-arruinada
-arruinado
-asaltada
-asaltado
-asegurada
-asegurado
-asesinada
-asesinado
-asignada
-asignado
-asistente
-asociada
-asociado
-asustada
-asustado
-atacada
-atacado
-atascada
-atascado
-atendida
-atendido
-atenta
-atentas
-atento
-aterrorizada
-aterrorizado
-atormentada
-atormentado
-atraida
-atraido
-atrapada
-atrapado
-atrasada
-atrasado
-atrevida
-atrevido
-atropella
-atropellas
-atropello
-aumenta
-aumentas
-aumento
-autorizada
-autorizado
-avanzada
-avanzado
-avergonzada
-avergonzado
-avisa
-avisarle
-avisarles
-avisas
-aviso
-ayudante
-ayudarle
-ayudarles
-baja
-bajada
-bajado
-bajas
-bajo
-bana
-banada
-banado
-banas
-bano
-barrida
-barrido
-basada
-basado
-basta
-bastas
-basto
-bebida
-bebido
-bella
-bellas
-bello
-bendecida
-bendecido
-besa
-besas
-beso
-blanda
-blandas
-blando
-bloquea
-bloqueada
-bloqueado
-bloqueas
-bloqueo
-bomba
-bombardeada
-bombardeado
-bombas
-bombo
-bordada
-bordado
-borrada
-borrado
-brilla
-brillante
-brillas
-brillo
-bronceada
-bronceado
-buscada
-buscado
-cabreada
-cabreado
-cafe
-cafes
-cagada
-cagado
-calcula
-calculas
-calculo
-calificada
-calificado
-calla
-callada
-callado
-callas
-callo
-calma
-calmada
-calmado
-calmas
-calmo
-calva
-calvas
-calvo
-cambia
-cambiada
-cambiado
-cambias
-cambio
-cambios
-camina
-caminas
-camino
-cancelada
-cancelado
-cansada
-cansado
-canta
-cantante
-cantas
-canto
-capturada
-capturado
-cargada
-cargado
-casada
-casado
-castanos
-castiga
-castigada
-castigado
-castigas
-castigo
-causada
-causado
-causarle
-causarles
-centra
-centrada
-centrado
-centras
-centro
-cepilla
-cepillas
-cepillo
-cercanos
-cerrada
-cerrado
-chiva
-chivas
-chivo
-civilizada
-civilizado
-claros
-clasificada
-clasificado
-clavada
-clavado
-cobra
-cobras
-cobro
-cocida
-cocido
-cocinada
-cocinado
-codificada
-codificado
-cogela
-cogelas
-cogelo
-cogelos
-cogida
-cogido
-coja
-cojas
-cojo
-colada
-colado
-colgada
-colgado
-colgante
-colocada
-colocado
-comandante
-combinada
-combinado
-cometida
-cometido
-comida
-comido
-comparada
-comparado
-compartida
-compartido
-competente
-completa
-completada
-completado
-completas
-completo
-complicada
-complicado
-comprada
-comprado
-comprarle
-comprarles
-comprimida
-comprimido
-comprobada
-comprobado
-comprometida
-comprometido
-concebida
-concebido
-concentrada
-concentrado
-concreta
-concretas
-concreto
-condenada
-condenado
-conducida
-conducido
-conectada
-conectado
-confiada
-confiado
-confinada
-confinado
-confirmada
-confirmado
-confiscada
-confiscado
-confundida
-confundido
-congelada
-congelado
-conocerle
-conocerles
-conocida
-conocido
-conquistada
-conquistado
-conservada
-conservado
-considerada
-considerado
-constante
-construida
-construido
-consumida
-consumido
-contacta
-contactas
-contacto
-contada
-contado
-contaminada
-contaminado
-contarle
-contarles
-contenida
-contenido
-contenta
-contentas
-contento
-continua
-continuas
-continuo
-contraria
-contrarias
-contrario
-contrata
-contratada
-contratado
-contratas
-contrato
-controlada
-controlado
-convencida
-convencido
-convertida
-convertido
-coronada
-coronado
-corrompida
-corrompido
-corta
-cortada
-cortado
-cortas
-corto
-cosida
-cosido
-creada
-creado
-crecida
-crecido
-creerle
-creerles
-criada
-criado
-critica
-criticas
-critico
-cruzada
-cruzado
-cuadrada
-cuadrado
-cuidada
-cuidado
-cumplida
-cumplido
-curada
-curado
-dame
-damela
-damelas
-damelo
-damelos
-dames
-dana
-danada
-danado
-danas
-dandole
-dandoles
-dano
-debida
-debido
-decente
-decepcionada
-decepcionado
-decidida
-decidido
-decirle
-decirles
-declarada
-declarado
-decorada
-decorado
-dedicada
-dedicado
-definida
-definido
-degradada
-degradado
-dejada
-dejado
-dejala
-dejalas
-dejalo
-dejalos
-dejarle
-dejarles
-dejaste
-dejela
-dejelas
-dejelo
-dejelos
-depositada
-depositado
-deprimente
-deprimida
-deprimido
-derivada
-derivado
-derretida
-derretido
-derribada
-derribado
-derrotada
-derrotado
-desactivada
-desactivado
-desafia
-desafias
-desafio
-desaparecida
-desaparecido
-desarmada
-desarmado
-desarrolla
-desarrollada
-desarrollado
-desarrollas
-desarrollo
-desayuna
-desayunas
-desayuno
-descansa
-descansas
-descanso
-descargada
-descargado
-descartada
-descartado
-desconectada
-desconectado
-desconocida
-desconocido
-descuida
-descuidada
-descuidado
-descuidas
-descuido
-desea
-deseada
-deseado
-deseas
-deseo
-desesperada
-desesperado
-desgarrada
-desgarrado
-designada
-designado
-desnuda
-desnudas
-desnudo
-desordenada
-desordenado
-desordenes
-despedida
-despedido
-despejada
-despejado
-desperdicia
-desperdiciada
-desperdiciado
-desperdicias
-desperdicio
-desplegada
-desplegado
-destacada
-destacado
-destinada
-destinado
-destrozada
-destrozado
-destruida
-destruido
-desviada
-desviado
-detallada
-detallado
-detalle
-detalles
-detectada
-detectado
-detenida
-detenido
-determinada
-determinado
-devastada
-devastado
-devolverle
-devolverles
-dibuja
-dibujada
-dibujado
-dibujas
-dibujo
-diciendole
-diciendoles
-diferente
-dirigida
-dirigido
-disena
-disenada
-disenado
-disenas
-diseno
-disfrazada
-disfrazado
-dispara
-disparada
-disparado
-dispararle
-dispararles
-disparas
-disparo
-distinguida
-distinguido
-divertida
-divertido
-dividida
-dividido
-divinos
-divorcia
-divorciada
-divorciado
-divorcias
-divorcio
-doblada
-doblado
-documentada
-documentado
-domestica
-domesticas
-domestico
-domina
-dominada
-dominado
-dominante
-dominas
-domino
-donada
-donado
-dorada
-dorado
-dormida
-dormido
-dotada
-dotado
-drogada
-drogado
-dura
-duras
-duro
-echa
-echada
-echado
-echarle
-echarles
-echas
-echo
-educada
-educado
-ejecutada
-ejecutado
-ejercita
-ejercitas
-ejercito
-elaborada
-elaborado
-elegante
-elegida
-elegido
-elevada
-elevado
-eliminada
-eliminado
-embarazada
-embarazado
-emboscada
-emboscado
-embrujada
-embrujado
-emitida
-emitido
-emocionada
-emocionado
-emocionante
-empacada
-empacado
-empapada
-empapado
-empatada
-empatado
-emplea
-empleada
-empleado
-empleas
-empleo
-enamorada
-enamorado
-encadenada
-encadenado
-encanta
-encantada
-encantado
-encantas
-encanto
-encarcelada
-encarcelado
-encargada
-encargado
-encendida
-encendido
-encerrada
-encerrado
-encontrada
-encontrado
-encontraste
-enfada
-enfadada
-enfadado
-enfadas
-enfado
-enferma
-enfermas
-enfermo
-enfocada
-enfocado
-enfrentada
-enfrentado
-engana
-enganada
-enganado
-enganas
-enganchada
-enganchado
-engano
-enloquecida
-enloquecido
-enojada
-enojado
-enredada
-enredado
-enrollada
-enrollado
-ensaya
-ensayas
-ensayo
-ensenarle
-ensenarles
-entera
-enteras
-entero
-enteros
-enterrada
-enterrado
-entrante
-entregada
-entregado
-entrenada
-entrenado
-entretenida
-entretenido
-entusiasmada
-entusiasmado
-envenenada
-envenenado
-envia
-enviada
-enviado
-envias
-envio
-envios
-equilibrada
-equilibrado
-equipada
-equipado
-equivocada
-equivocado
-errada
-errado
-errante
-escapada
-escapado
-escoces
-escogida
-escogido
-escondida
-escondido
-escuchada
-escuchado
-escuchaste
-especifica
-especificas
-especifico
-esperada
-esperado
-espesos
-espinos
-esposa
-esposada
-esposado
-esposas
-esposo
-establecida
-establecido
-estimada
-estimado
-estimulante
-estirada
-estirado
-estrangulada
-estrangulado
-estrecha
-estrechas
-estrecho
-estropeada
-estropeado
-estudia
-estudiada
-estudiado
-estudiante
-estudias
-estudio
-eternos
-etiquetada
-etiquetado
-evacuada
-evacuado
-exagerada
-exagerado
-examinada
-examinado
-excitada
-excitado
-excitante
-excluida
-excluido
-experimenta
-experimentada
-experimentado
-experimentas
-experimento
-explicada
-explicado
-explicarle
-explicarles
-explotada
-explotado
-expresa
-expresada
-expresado
-expresas
-expreso
-expulsada
-expulsado
-extendida
-extendido
-extraida
-extraido
-extrana
-extranas
-extrano
-fabricada
-fabricado
-falla
-fallas
-fallecida
-fallecido
-fallo
-falsificada
-falsificado
-falta
-faltas
-falto
-fascinante
-fija
-fijada
-fijado
-fijas
-fijo
-filmada
-filmado
-financiada
-financiado
-firmada
-firmado
-flotante
-forjada
-forjado
-formada
-formado
-forzada
-forzado
-fracasa
-fracasada
-fracasado
-fracasas
-fracaso
-fracturada
-fracturado
-frena
-frenas
-freno
-fria
-frias
-frio
-frustrada
-frustrado
-fuerte
-fundada
-fundado
-fundida
-fundido
-ganada
-ganado
-ganarle
-ganarles
-garantizada
-garantizado
-gasta
-gastada
-gastado
-gastas
-gasto
-gemela
-gemelas
-gemelo
-gemelos
-genera
-generada
-generado
-generas
-genero
-gira
-giras
-giro
-gobernante
-golpeada
-golpeado
-grabada
-grabado
-graduada
-graduado
-grave
-graves
-grita
-gritas
-grito
-guardada
-guardado
-guiada
-guiado
-gusta
-gustarle
-gustarles
-gustas
-gusto
-haberle
-haberles
-habersela
-haberselas
-haberselo
-haberselos
-habitante
-hablada
-hablado
-hablarle
-hablarles
-hacerle
-hacerles
-haciendole
-haciendoles
-hallada
-hallado
-harta
-hartas
-harto
-hecha
-hechas
-hecho
-helada
-helado
-herida
-herido
-hinchada
-hinchado
-honrada
-honrado
-hundida
-hundido
-identificada
-identificado
-ignorada
-ignorado
-ignorante
-iluminada
-iluminado
-implicada
-implicado
-importada
-importado
-importante
-importarle
-importarles
-impresionada
-impresionado
-impresionante
-improvisada
-improvisado
-impulsada
-impulsado
-incendiada
-incendiado
-inclinada
-inclinado
-incluida
-incluido
-incomoda
-incomodas
-incomodo
-incorporada
-incorporado
-india
-indias
-indicada
-indicado
-indio
-indios
-infectada
-infectado
-informada
-informado
-informarle
-informarles
-ingresa
-ingresas
-ingreso
-inicia
-iniciada
-iniciado
-inicias
-inicio
-inquieta
-inquietas
-inquieto
-inspirada
-inspirado
-instalada
-instalado
-instante
-insulta
-insultante
-insultas
-insulto
-integrada
-integrado
-intenta
-intentas
-intento
-interceptada
-interceptado
-interesada
-interesado
-interesante
-interna
-internas
-interno
-internos
-interpretada
-interpretado
-interrumpida
-interrumpido
-intima
-intimas
-intimo
-introducida
-introducido
-inundada
-inundado
-inventa
-inventada
-inventado
-inventas
-invento
-invertida
-invertido
-investigada
-investigado
-invitada
-invitado
-involucrada
-involucrado
-jodida
-jodido
-jurada
-jurado
-justificada
-justificado
-juzgada
-juzgado
-lamenta
-lamentas
-lamento
-lanzada
-lanzado
-larga
-largas
-largo
-lastimada
-lastimado
-laterales
-latinos
-lavada
-lavado
-legitima
-legitimas
-legitimo
-levantada
-levantado
-liberada
-liberado
-ligada
-ligado
-limitada
-limitado
-limpia
-limpiada
-limpiado
-limpias
-limpio
-linda
-lindas
-lindo
-lista
-listas
-listo
-llamada
-llamado
-llamala
-llamalas
-llamalo
-llamalos
-llamarle
-llamarles
-llegada
-llegado
-llena
-llenas
-lleno
-llevada
-llevado
-llevala
-llevalas
-llevalo
-llevalos
-llevarle
-llevarles
-llevarsela
-llevarselas
-llevarselo
-llevarselos
-llevatela
-llevatelas
-llevatelo
-llevatelos
-llora
-lloras
-lloro
-localizada
-localizado
-logra
-logras
-logro
-lucia
-lucias
-lucio
-lucios
-madura
-maduras
-maduro
-maltratada
-maltratado
-manchada
-manchado
-manda
-mandas
-mando
-maneja
-manejada
-manejado
-manejas
-manejo
-manipulada
-manipulado
-mantenida
-mantenido
-marca
-marcada
-marcado
-marcas
-marco
-marina
-marinas
-marino
-masacrada
-masacrado
-mata
-matarle
-matarles
-matas
-mataste
-mato
-media
-medianos
-medias
-medica
-medicas
-medico
-medida
-medido
-medio
-medios
-mejorada
-mejorado
-mencionada
-mencionado
-mentirosos
-metida
-metido
-mezclada
-mezclado
-mima
-mimas
-mimo
-minera
-mineros
-mirala
-miralas
-miralo
-miralos
-moderada
-moderado
-modificada
-modificado
-mojada
-mojado
-molesta
-molestas
-molesto
-molida
-molido
-montada
-montado
-morada
-morado
-mordida
-mordido
-morenos
-mostrada
-mostrado
-mostrarle
-mostrarles
-motivada
-motivado
-movida
-movido
-muda
-mudas
-mudo
-mutante
-mutilada
-mutilado
-nacida
-nacido
-necesitada
-necesitado
-negada
-negado
-negocia
-negocias
-negocio
-nevada
-nevado
-ninera
-nineros
-nombrada
-nombrado
-nominada
-nominado
-obligada
-obligado
-observada
-observado
-obtenida
-obtenido
-obvia
-obvias
-obvio
-oculta
-ocultas
-oculto
-ocupada
-ocupado
-ocurrida
-ocurrido
-odia
-odias
-odio
-ofrecida
-ofrecido
-olvidada
-olvidado
-olvidala
-olvidalas
-olvidalo
-olvidalos
-oprimida
-oprimido
-ordenada
-ordenado
-organizada
-organizado
-paces
-pacifica
-pacificas
-pacifico
-paga
-pagada
-pagado
-paganos
-pagarle
-pagarles
-pagas
-pago
-paloma
-palomas
-palomo
-parada
-parado
-paralela
-paralelas
-paralelo
-paralelos
-paralizada
-paralizado
-parecida
-parecido
-parpadea
-parpadeas
-parpadeo
-partida
-partido
-pasa
-pasada
-pasado
-pasarle
-pasarles
-pasas
-pasea
-paseas
-paseo
-paseos
-paso
-paternos
-pedirle
-pedirles
-pegada
-pegado
-pegarle
-pegarles
-pela
-pelada
-pelado
-pelas
-peleada
-peleado
-pelo
-penales
-pene
-penes
-pensada
-pensado
-perdida
-perdido
-perdonada
-perdonado
-perforada
-perforado
-permitida
-permitido
-perseguida
-perseguido
-perturbada
-perturbado
-pervertida
-pervertido
-pesa
-pesada
-pesado
-pesas
-peso
-picada
-picado
-picante
-pinchada
-pinchado
-pintada
-pintado
-pisa
-pisas
-piso
-pita
-pitas
-pito
-planeada
-planeado
-plantada
-plantado
-poblada
-poblado
-poderosos
-ponerle
-ponerles
-poseida
-poseido
-posiciones
-potenciales
-potente
-practica
-practicas
-practico
-precipitada
-precipitado
-precisa
-precisas
-preciso
-preferida
-preferido
-preguntarle
-preguntarles
-prendida
-prendido
-preocupada
-preocupado
-preparada
-preparado
-presentada
-presentado
-presentarle
-presentarles
-presidente
-prestada
-prestado
-presumida
-presumido
-previa
-previas
-previo
-previos
-prima
-primas
-primo
-privada
-privado
-probada
-probado
-procesada
-procesado
-producida
-producido
-programada
-programado
-progresa
-progresas
-progreso
-prohibida
-prohibido
-prolongada
-prolongado
-prometida
-prometido
-pronunciada
-pronunciado
-proporcionada
-proporcionado
-prospera
-prosperas
-prospero
-prosperos
-protegida
-protegido
-protestante
-provocada
-provocado
-proyecta
-proyectas
-proyecto
-publica
-publicada
-publicado
-publicas
-publico
-pulida
-pulido
-pulsa
-pulsas
-pulso
-puntuales
-quebrada
-quebrado
-quedatela
-quedatelas
-quedatelo
-quedatelos
-quemada
-quemado
-querida
-querido
-quitada
-quitado
-quitarle
-quitarles
-quitartela
-quitartelas
-quitartelo
-quitartelos
-radiante
-raptada
-raptado
-rayada
-rayado
-realizada
-realizado
-rechaza
-rechazada
-rechazado
-rechazas
-rechazo
-reciba
-recibas
-recibida
-recibido
-recibo
-reclama
-reclamas
-reclamo
-recogida
-recogido
-reconocida
-reconocido
-recordada
-recordado
-recordarle
-recordarles
-recorrida
-recorrido
-recuperada
-recuperado
-reducida
-reducido
-reemplaza
-reemplazada
-reemplazado
-reemplazas
-reemplazo
-refinada
-refinado
-reforzada
-reforzado
-refrescante
-regala
-regalas
-regalo
-regalos
-registra
-registrada
-registrado
-registras
-registro
-relacionada
-relacionado
-relajada
-relajado
-relevante
-rellena
-rellenas
-relleno
-removida
-removido
-renovada
-renovado
-reparada
-reparado
-repetida
-repetido
-reportada
-reportado
-representada
-representado
-representante
-reprimida
-reprimido
-requerida
-requerido
-rescatada
-rescatado
-reservada
-reservado
-residente
-resistente
-respeta
-respetada
-respetado
-respetas
-respeto
-respira
-respiras
-respiro
-resta
-restante
-restas
-restaurada
-restaurado
-restaurante
-resto
-restringida
-restringido
-reta
-retas
-retenida
-retenido
-retira
-retirada
-retirado
-retiras
-retiro
-reto
-retorcida
-retorcido
-retrasada
-retrasado
-reunida
-reunido
-revelada
-revelado
-reventada
-reventado
-revisada
-revisado
-reza
-rezas
-rezo
-rizada
-rizado
-roba
-robada
-robado
-robas
-robo
-rodada
-rodado
-rodeada
-rodeado
-romanos
-rota
-rotas
-roto
-rubia
-rubias
-rubio
-rubios
-sabia
-sabias
-sabio
-sabios
-saca
-sacada
-sacado
-sacarle
-sacarles
-sacas
-saco
-sacrificada
-sacrificado
-sacudida
-sacudido
-salada
-salado
-salida
-salido
-salta
-saltas
-salto
-saluda
-saludas
-saludo
-salva
-salvada
-salvado
-salvarle
-salvarles
-salvas
-salvo
-sana
-sanas
-sano
-seca
-secas
-seco
-secuestra
-secuestrada
-secuestrado
-secuestras
-secuestro
-seguida
-seguido
-seleccionada
-seleccionado
-sellada
-sellado
-senalada
-senalado
-sentada
-sentado
-sentida
-sentido
-separada
-separado
-sepultada
-sepultado
-seria
-serias
-servida
-servido
-servirle
-servirles
-sincronizada
-sincronizado
-situada
-situado
-sola
-solas
-solicitada
-solicitado
-solo
-sometida
-sometido
-sopla
-soplas
-soplo
-sorprendente
-sorprendida
-sorprendido
-sostenida
-sostenido
-subida
-subido
-sudada
-sudado
-sufrida
-sufrido
-sumergida
-sumergido
-superada
-superado
-suplente
-suspendida
-suspendido
-suspira
-suspiras
-suspiro
-tallada
-tallado
-tapada
-tapado
-tatuada
-tatuado
-teja
-tejas
-tejida
-tejido
-tejo
-tema
-temas
-temida
-temido
-temo
-tenerle
-tenerles
-tenida
-tenido
-tensa
-tensas
-tenso
-terca
-tercas
-terco
-termina
-terminada
-terminado
-terminas
-termino
-tibia
-tibias
-tibio
-tibios
-timida
-timido
-tirada
-tirado
-tocada
-tocado
-toma
-tomada
-tomado
-tomala
-tomalas
-tomalo
-tomalos
-tomas
-tomo
-torcida
-torcido
-torturada
-torturado
-tostada
-tostado
-trabaja
-trabajada
-trabajado
-trabajas
-trabajo
-traficante
-traga
-tragas
-trago
-traida
-traido
-transferida
-transferido
-transformada
-transformado
-transmitida
-transmitido
-transportada
-transportado
-traslada
-trasladada
-trasladado
-trasladas
-traslado
-trata
-tratada
-tratado
-tratas
-trato
-traza
-trazas
-trazo
-tumba
-tumbas
-tumbo
-ubicada
-ubicado
-utilizada
-utilizado
-vacaciones
-vacia
-vacias
-vacio
-valida
-validas
-valido
-valiosos
-valorada
-valorado
-vencida
-vencido
-vendida
-vendido
-venenosos
-venida
-venido
-verificada
-verificado
-vestida
-vestido
-vigilada
-vigilado
-vinculada
-vinculado
-vino
-violada
-violado
-visitante
-viva
-vivas
-vivida
-vivido
-vivo
-vomita
-vomitas
-vomito
-vota
-votas
-voto
+    abandonada
+    abandonado
+    abogada
+    abogado
+    abraza
+    abrazas
+    abrazo
+    abrela
+    abrelas
+    abrelo
+    abrelos
+    absorbida
+    absorbido
+    aburrida
+    aburrido
+    abusada
+    abusado
+    acabada
+    acabado
+    aceptada
+    aceptado
+    acertada
+    acertado
+    acompanada
+    acompanado
+    acordada
+    acordado
+    acosa
+    acosas
+    acoso
+    acostada
+    acostado
+    acostumbrada
+    acostumbrado
+    activa
+    activada
+    activado
+    activas
+    activo
+    actualizada
+    actualizado
+    acumulada
+    acumulado
+    acusada
+    acusado
+    adaptada
+    adaptado
+    adelantada
+    adelantado
+    adivina
+    adivinas
+    adivino
+    adjunta
+    adjuntas
+    adjunto
+    admitida
+    admitido
+    adoptada
+    adoptado
+    adquirida
+    adquirido
+    afectada
+    afectado
+    afeitada
+    afeitado
+    afilada
+    afilado
+    agachada
+    agachado
+    agarrada
+    agarrado
+    agitada
+    agitado
+    agotada
+    agotado
+    agradecerle
+    agradecerles
+    agradecida
+    agradecido
+    ahogada
+    ahogado
+    ahumada
+    ahumado
+    aislada
+    aislado
+    ajustada
+    ajustado
+    alcanzada
+    alcanzado
+    alejada
+    alejado
+    alimenta
+    alimentada
+    alimentado
+    alimentas
+    alimento
+    alineada
+    alineado
+    alquilada
+    alquilado
+    alta
+    altas
+    alterada
+    alterado
+    alto
+    alucinante
+    amarga
+    amargada
+    amargado
+    amargas
+    amargo
+    amarrada
+    amarrado
+    amenazada
+    amenazado
+    amplia
+    amplias
+    amplio
+    anadida
+    anadido
+    analizada
+    analizado
+    anima
+    animada
+    animado
+    animas
+    animo
+    anotada
+    anotado
+    anticipada
+    anticipado
+    anulada
+    anulado
+    anuncia
+    anuncias
+    anuncio
+    apagada
+    apagado
+    apartada
+    apartado
+    aplastada
+    aplastado
+    aplicada
+    aplicado
+    apoya
+    apoyada
+    apoyado
+    apoyas
+    apoyo
+    apreciada
+    apreciado
+    apresurada
+    apresurado
+    apretada
+    apretado
+    aprobada
+    aprobado
+    apunalada
+    apunalado
+    apuntada
+    apuntado
+    apurada
+    apurado
+    armada
+    armado
+    arrancada
+    arrancado
+    arrastrada
+    arrastrado
+    arrebatada
+    arrebatado
+    arregla
+    arreglada
+    arreglado
+    arreglas
+    arreglo
+    arresta
+    arrestada
+    arrestado
+    arrestas
+    arresto
+    arriesgada
+    arriesgado
+    arrojada
+    arrojado
+    arrugada
+    arrugado
+    arruinada
+    arruinado
+    asaltada
+    asaltado
+    asegurada
+    asegurado
+    asesinada
+    asesinado
+    asignada
+    asignado
+    asistente
+    asociada
+    asociado
+    asustada
+    asustado
+    atacada
+    atacado
+    atascada
+    atascado
+    atendida
+    atendido
+    atenta
+    atentas
+    atento
+    aterrorizada
+    aterrorizado
+    atormentada
+    atormentado
+    atraida
+    atraido
+    atrapada
+    atrapado
+    atrasada
+    atrasado
+    atrevida
+    atrevido
+    atropella
+    atropellas
+    atropello
+    aumenta
+    aumentas
+    aumento
+    autorizada
+    autorizado
+    avanzada
+    avanzado
+    avergonzada
+    avergonzado
+    avisa
+    avisarle
+    avisarles
+    avisas
+    aviso
+    ayudante
+    ayudarle
+    ayudarles
+    baja
+    bajada
+    bajado
+    bajas
+    bajo
+    bana
+    banada
+    banado
+    banas
+    bano
+    barrida
+    barrido
+    basada
+    basado
+    basta
+    bastas
+    basto
+    bebida
+    bebido
+    bella
+    bellas
+    bello
+    bendecida
+    bendecido
+    besa
+    besas
+    beso
+    blanda
+    blandas
+    blando
+    bloquea
+    bloqueada
+    bloqueado
+    bloqueas
+    bloqueo
+    bomba
+    bombardeada
+    bombardeado
+    bombas
+    bombo
+    bordada
+    bordado
+    borrada
+    borrado
+    brilla
+    brillante
+    brillas
+    brillo
+    bronceada
+    bronceado
+    buscada
+    buscado
+    cabreada
+    cabreado
+    cafe
+    cafes
+    cagada
+    cagado
+    calcula
+    calculas
+    calculo
+    calificada
+    calificado
+    calla
+    callada
+    callado
+    callas
+    callo
+    calma
+    calmada
+    calmado
+    calmas
+    calmo
+    calva
+    calvas
+    calvo
+    cambia
+    cambiada
+    cambiado
+    cambias
+    cambio
+    cambios
+    camina
+    caminas
+    camino
+    cancelada
+    cancelado
+    cansada
+    cansado
+    canta
+    cantante
+    cantas
+    canto
+    capturada
+    capturado
+    cargada
+    cargado
+    casada
+    casado
+    castanos
+    castiga
+    castigada
+    castigado
+    castigas
+    castigo
+    causada
+    causado
+    causarle
+    causarles
+    centra
+    centrada
+    centrado
+    centras
+    centro
+    cepilla
+    cepillas
+    cepillo
+    cercanos
+    cerrada
+    cerrado
+    chiva
+    chivas
+    chivo
+    civilizada
+    civilizado
+    claros
+    clasificada
+    clasificado
+    clavada
+    clavado
+    cobra
+    cobras
+    cobro
+    cocida
+    cocido
+    cocinada
+    cocinado
+    codificada
+    codificado
+    cogela
+    cogelas
+    cogelo
+    cogelos
+    cogida
+    cogido
+    coja
+    cojas
+    cojo
+    colada
+    colado
+    colgada
+    colgado
+    colgante
+    colocada
+    colocado
+    comandante
+    combinada
+    combinado
+    cometida
+    cometido
+    comida
+    comido
+    comparada
+    comparado
+    compartida
+    compartido
+    competente
+    completa
+    completada
+    completado
+    completas
+    completo
+    complicada
+    complicado
+    comprada
+    comprado
+    comprarle
+    comprarles
+    comprimida
+    comprimido
+    comprobada
+    comprobado
+    comprometida
+    comprometido
+    concebida
+    concebido
+    concentrada
+    concentrado
+    concreta
+    concretas
+    concreto
+    condenada
+    condenado
+    conducida
+    conducido
+    conectada
+    conectado
+    confiada
+    confiado
+    confinada
+    confinado
+    confirmada
+    confirmado
+    confiscada
+    confiscado
+    confundida
+    confundido
+    congelada
+    congelado
+    conocerle
+    conocerles
+    conocida
+    conocido
+    conquistada
+    conquistado
+    conservada
+    conservado
+    considerada
+    considerado
+    constante
+    construida
+    construido
+    consumida
+    consumido
+    contacta
+    contactas
+    contacto
+    contada
+    contado
+    contaminada
+    contaminado
+    contarle
+    contarles
+    contenida
+    contenido
+    contenta
+    contentas
+    contento
+    continua
+    continuas
+    continuo
+    contraria
+    contrarias
+    contrario
+    contrata
+    contratada
+    contratado
+    contratas
+    contrato
+    controlada
+    controlado
+    convencida
+    convencido
+    convertida
+    convertido
+    coronada
+    coronado
+    corrompida
+    corrompido
+    corta
+    cortada
+    cortado
+    cortas
+    corto
+    cosida
+    cosido
+    creada
+    creado
+    crecida
+    crecido
+    creerle
+    creerles
+    criada
+    criado
+    critica
+    criticas
+    critico
+    cruzada
+    cruzado
+    cuadrada
+    cuadrado
+    cuidada
+    cuidado
+    cumplida
+    cumplido
+    curada
+    curado
+    dame
+    damela
+    damelas
+    damelo
+    damelos
+    dames
+    dana
+    danada
+    danado
+    danas
+    dandole
+    dandoles
+    dano
+    debida
+    debido
+    decente
+    decepcionada
+    decepcionado
+    decidida
+    decidido
+    decirle
+    decirles
+    declarada
+    declarado
+    decorada
+    decorado
+    dedicada
+    dedicado
+    definida
+    definido
+    degradada
+    degradado
+    dejada
+    dejado
+    dejala
+    dejalas
+    dejalo
+    dejalos
+    dejarle
+    dejarles
+    dejaste
+    dejela
+    dejelas
+    dejelo
+    dejelos
+    depositada
+    depositado
+    deprimente
+    deprimida
+    deprimido
+    derivada
+    derivado
+    derretida
+    derretido
+    derribada
+    derribado
+    derrotada
+    derrotado
+    desactivada
+    desactivado
+    desafia
+    desafias
+    desafio
+    desaparecida
+    desaparecido
+    desarmada
+    desarmado
+    desarrolla
+    desarrollada
+    desarrollado
+    desarrollas
+    desarrollo
+    desayuna
+    desayunas
+    desayuno
+    descansa
+    descansas
+    descanso
+    descargada
+    descargado
+    descartada
+    descartado
+    desconectada
+    desconectado
+    desconocida
+    desconocido
+    descuida
+    descuidada
+    descuidado
+    descuidas
+    descuido
+    desea
+    deseada
+    deseado
+    deseas
+    deseo
+    desesperada
+    desesperado
+    desgarrada
+    desgarrado
+    designada
+    designado
+    desnuda
+    desnudas
+    desnudo
+    desordenada
+    desordenado
+    desordenes
+    despedida
+    despedido
+    despejada
+    despejado
+    desperdicia
+    desperdiciada
+    desperdiciado
+    desperdicias
+    desperdicio
+    desplegada
+    desplegado
+    destacada
+    destacado
+    destinada
+    destinado
+    destrozada
+    destrozado
+    destruida
+    destruido
+    desviada
+    desviado
+    detallada
+    detallado
+    detalle
+    detalles
+    detectada
+    detectado
+    detenida
+    detenido
+    determinada
+    determinado
+    devastada
+    devastado
+    devolverle
+    devolverles
+    dibuja
+    dibujada
+    dibujado
+    dibujas
+    dibujo
+    diciendole
+    diciendoles
+    diferente
+    dirigida
+    dirigido
+    disena
+    disenada
+    disenado
+    disenas
+    diseno
+    disfrazada
+    disfrazado
+    dispara
+    disparada
+    disparado
+    dispararle
+    dispararles
+    disparas
+    disparo
+    distinguida
+    distinguido
+    divertida
+    divertido
+    dividida
+    dividido
+    divinos
+    divorcia
+    divorciada
+    divorciado
+    divorcias
+    divorcio
+    doblada
+    doblado
+    documentada
+    documentado
+    domestica
+    domesticas
+    domestico
+    domina
+    dominada
+    dominado
+    dominante
+    dominas
+    domino
+    donada
+    donado
+    dorada
+    dorado
+    dormida
+    dormido
+    dotada
+    dotado
+    drogada
+    drogado
+    dura
+    duras
+    duro
+    echa
+    echada
+    echado
+    echarle
+    echarles
+    echas
+    echo
+    educada
+    educado
+    ejecutada
+    ejecutado
+    ejercita
+    ejercitas
+    ejercito
+    elaborada
+    elaborado
+    elegante
+    elegida
+    elegido
+    elevada
+    elevado
+    eliminada
+    eliminado
+    embarazada
+    embarazado
+    emboscada
+    emboscado
+    embrujada
+    embrujado
+    emitida
+    emitido
+    emocionada
+    emocionado
+    emocionante
+    empacada
+    empacado
+    empapada
+    empapado
+    empatada
+    empatado
+    emplea
+    empleada
+    empleado
+    empleas
+    empleo
+    enamorada
+    enamorado
+    encadenada
+    encadenado
+    encanta
+    encantada
+    encantado
+    encantas
+    encanto
+    encarcelada
+    encarcelado
+    encargada
+    encargado
+    encendida
+    encendido
+    encerrada
+    encerrado
+    encontrada
+    encontrado
+    encontraste
+    enfada
+    enfadada
+    enfadado
+    enfadas
+    enfado
+    enferma
+    enfermas
+    enfermo
+    enfocada
+    enfocado
+    enfrentada
+    enfrentado
+    engana
+    enganada
+    enganado
+    enganas
+    enganchada
+    enganchado
+    engano
+    enloquecida
+    enloquecido
+    enojada
+    enojado
+    enredada
+    enredado
+    enrollada
+    enrollado
+    ensaya
+    ensayas
+    ensayo
+    ensenarle
+    ensenarles
+    entera
+    enteras
+    entero
+    enteros
+    enterrada
+    enterrado
+    entrante
+    entregada
+    entregado
+    entrenada
+    entrenado
+    entretenida
+    entretenido
+    entusiasmada
+    entusiasmado
+    envenenada
+    envenenado
+    envia
+    enviada
+    enviado
+    envias
+    envio
+    envios
+    equilibrada
+    equilibrado
+    equipada
+    equipado
+    equivocada
+    equivocado
+    errada
+    errado
+    errante
+    escapada
+    escapado
+    escoces
+    escogida
+    escogido
+    escondida
+    escondido
+    escuchada
+    escuchado
+    escuchaste
+    especifica
+    especificas
+    especifico
+    esperada
+    esperado
+    espesos
+    espinos
+    esposa
+    esposada
+    esposado
+    esposas
+    esposo
+    establecida
+    establecido
+    estimada
+    estimado
+    estimulante
+    estirada
+    estirado
+    estrangulada
+    estrangulado
+    estrecha
+    estrechas
+    estrecho
+    estropeada
+    estropeado
+    estudia
+    estudiada
+    estudiado
+    estudiante
+    estudias
+    estudio
+    eternos
+    etiquetada
+    etiquetado
+    evacuada
+    evacuado
+    exagerada
+    exagerado
+    examinada
+    examinado
+    excitada
+    excitado
+    excitante
+    excluida
+    excluido
+    experimenta
+    experimentada
+    experimentado
+    experimentas
+    experimento
+    explicada
+    explicado
+    explicarle
+    explicarles
+    explotada
+    explotado
+    expresa
+    expresada
+    expresado
+    expresas
+    expreso
+    expulsada
+    expulsado
+    extendida
+    extendido
+    extraida
+    extraido
+    extrana
+    extranas
+    extrano
+    fabricada
+    fabricado
+    falla
+    fallas
+    fallecida
+    fallecido
+    fallo
+    falsificada
+    falsificado
+    falta
+    faltas
+    falto
+    fascinante
+    fija
+    fijada
+    fijado
+    fijas
+    fijo
+    filmada
+    filmado
+    financiada
+    financiado
+    firmada
+    firmado
+    flotante
+    forjada
+    forjado
+    formada
+    formado
+    forzada
+    forzado
+    fracasa
+    fracasada
+    fracasado
+    fracasas
+    fracaso
+    fracturada
+    fracturado
+    frena
+    frenas
+    freno
+    fria
+    frias
+    frio
+    frustrada
+    frustrado
+    fuerte
+    fundada
+    fundado
+    fundida
+    fundido
+    ganada
+    ganado
+    ganarle
+    ganarles
+    garantizada
+    garantizado
+    gasta
+    gastada
+    gastado
+    gastas
+    gasto
+    gemela
+    gemelas
+    gemelo
+    gemelos
+    genera
+    generada
+    generado
+    generas
+    genero
+    gira
+    giras
+    giro
+    gobernante
+    golpeada
+    golpeado
+    grabada
+    grabado
+    graduada
+    graduado
+    grave
+    graves
+    grita
+    gritas
+    grito
+    guardada
+    guardado
+    guiada
+    guiado
+    gusta
+    gustarle
+    gustarles
+    gustas
+    gusto
+    haberle
+    haberles
+    habersela
+    haberselas
+    haberselo
+    haberselos
+    habitante
+    hablada
+    hablado
+    hablarle
+    hablarles
+    hacerle
+    hacerles
+    haciendole
+    haciendoles
+    hallada
+    hallado
+    harta
+    hartas
+    harto
+    hecha
+    hechas
+    hecho
+    helada
+    helado
+    herida
+    herido
+    hinchada
+    hinchado
+    honrada
+    honrado
+    hundida
+    hundido
+    identificada
+    identificado
+    ignorada
+    ignorado
+    ignorante
+    iluminada
+    iluminado
+    implicada
+    implicado
+    importada
+    importado
+    importante
+    importarle
+    importarles
+    impresionada
+    impresionado
+    impresionante
+    improvisada
+    improvisado
+    impulsada
+    impulsado
+    incendiada
+    incendiado
+    inclinada
+    inclinado
+    incluida
+    incluido
+    incomoda
+    incomodas
+    incomodo
+    incorporada
+    incorporado
+    india
+    indias
+    indicada
+    indicado
+    indio
+    indios
+    infectada
+    infectado
+    informada
+    informado
+    informarle
+    informarles
+    ingresa
+    ingresas
+    ingreso
+    inicia
+    iniciada
+    iniciado
+    inicias
+    inicio
+    inquieta
+    inquietas
+    inquieto
+    inspirada
+    inspirado
+    instalada
+    instalado
+    instante
+    insulta
+    insultante
+    insultas
+    insulto
+    integrada
+    integrado
+    intenta
+    intentas
+    intento
+    interceptada
+    interceptado
+    interesada
+    interesado
+    interesante
+    interna
+    internas
+    interno
+    internos
+    interpretada
+    interpretado
+    interrumpida
+    interrumpido
+    intima
+    intimas
+    intimo
+    introducida
+    introducido
+    inundada
+    inundado
+    inventa
+    inventada
+    inventado
+    inventas
+    invento
+    invertida
+    invertido
+    investigada
+    investigado
+    invitada
+    invitado
+    involucrada
+    involucrado
+    jodida
+    jodido
+    jurada
+    jurado
+    justificada
+    justificado
+    juzgada
+    juzgado
+    lamenta
+    lamentas
+    lamento
+    lanzada
+    lanzado
+    larga
+    largas
+    largo
+    lastimada
+    lastimado
+    laterales
+    latinos
+    lavada
+    lavado
+    legitima
+    legitimas
+    legitimo
+    levantada
+    levantado
+    liberada
+    liberado
+    ligada
+    ligado
+    limitada
+    limitado
+    limpia
+    limpiada
+    limpiado
+    limpias
+    limpio
+    linda
+    lindas
+    lindo
+    lista
+    listas
+    listo
+    llamada
+    llamado
+    llamala
+    llamalas
+    llamalo
+    llamalos
+    llamarle
+    llamarles
+    llegada
+    llegado
+    llena
+    llenas
+    lleno
+    llevada
+    llevado
+    llevala
+    llevalas
+    llevalo
+    llevalos
+    llevarle
+    llevarles
+    llevarsela
+    llevarselas
+    llevarselo
+    llevarselos
+    llevatela
+    llevatelas
+    llevatelo
+    llevatelos
+    llora
+    lloras
+    lloro
+    localizada
+    localizado
+    logra
+    logras
+    logro
+    lucia
+    lucias
+    lucio
+    lucios
+    madura
+    maduras
+    maduro
+    maltratada
+    maltratado
+    manchada
+    manchado
+    manda
+    mandas
+    mando
+    maneja
+    manejada
+    manejado
+    manejas
+    manejo
+    manipulada
+    manipulado
+    mantenida
+    mantenido
+    marca
+    marcada
+    marcado
+    marcas
+    marco
+    marina
+    marinas
+    marino
+    masacrada
+    masacrado
+    mata
+    matarle
+    matarles
+    matas
+    mataste
+    mato
+    media
+    medianos
+    medias
+    medica
+    medicas
+    medico
+    medida
+    medido
+    medio
+    medios
+    mejorada
+    mejorado
+    mencionada
+    mencionado
+    mentirosos
+    metida
+    metido
+    mezclada
+    mezclado
+    mima
+    mimas
+    mimo
+    minera
+    mineros
+    mirala
+    miralas
+    miralo
+    miralos
+    moderada
+    moderado
+    modificada
+    modificado
+    mojada
+    mojado
+    molesta
+    molestas
+    molesto
+    molida
+    molido
+    montada
+    montado
+    morada
+    morado
+    mordida
+    mordido
+    morenos
+    mostrada
+    mostrado
+    mostrarle
+    mostrarles
+    motivada
+    motivado
+    movida
+    movido
+    muda
+    mudas
+    mudo
+    mutante
+    mutilada
+    mutilado
+    nacida
+    nacido
+    necesitada
+    necesitado
+    negada
+    negado
+    negocia
+    negocias
+    negocio
+    nevada
+    nevado
+    ninera
+    nineros
+    nombrada
+    nombrado
+    nominada
+    nominado
+    obligada
+    obligado
+    observada
+    observado
+    obtenida
+    obtenido
+    obvia
+    obvias
+    obvio
+    oculta
+    ocultas
+    oculto
+    ocupada
+    ocupado
+    ocurrida
+    ocurrido
+    odia
+    odias
+    odio
+    ofrecida
+    ofrecido
+    olvidada
+    olvidado
+    olvidala
+    olvidalas
+    olvidalo
+    olvidalos
+    oprimida
+    oprimido
+    ordenada
+    ordenado
+    organizada
+    organizado
+    paces
+    pacifica
+    pacificas
+    pacifico
+    paga
+    pagada
+    pagado
+    paganos
+    pagarle
+    pagarles
+    pagas
+    pago
+    paloma
+    palomas
+    palomo
+    parada
+    parado
+    paralela
+    paralelas
+    paralelo
+    paralelos
+    paralizada
+    paralizado
+    parecida
+    parecido
+    parpadea
+    parpadeas
+    parpadeo
+    partida
+    partido
+    pasa
+    pasada
+    pasado
+    pasarle
+    pasarles
+    pasas
+    pasea
+    paseas
+    paseo
+    paseos
+    paso
+    paternos
+    pedirle
+    pedirles
+    pegada
+    pegado
+    pegarle
+    pegarles
+    pela
+    pelada
+    pelado
+    pelas
+    peleada
+    peleado
+    pelo
+    penales
+    pene
+    penes
+    pensada
+    pensado
+    perdida
+    perdido
+    perdonada
+    perdonado
+    perforada
+    perforado
+    permitida
+    permitido
+    perseguida
+    perseguido
+    perturbada
+    perturbado
+    pervertida
+    pervertido
+    pesa
+    pesada
+    pesado
+    pesas
+    peso
+    picada
+    picado
+    picante
+    pinchada
+    pinchado
+    pintada
+    pintado
+    pisa
+    pisas
+    piso
+    pita
+    pitas
+    pito
+    planeada
+    planeado
+    plantada
+    plantado
+    poblada
+    poblado
+    poderosos
+    ponerle
+    ponerles
+    poseida
+    poseido
+    posiciones
+    potenciales
+    potente
+    practica
+    practicas
+    practico
+    precipitada
+    precipitado
+    precisa
+    precisas
+    preciso
+    preferida
+    preferido
+    preguntarle
+    preguntarles
+    prendida
+    prendido
+    preocupada
+    preocupado
+    preparada
+    preparado
+    presentada
+    presentado
+    presentarle
+    presentarles
+    presidente
+    prestada
+    prestado
+    presumida
+    presumido
+    previa
+    previas
+    previo
+    previos
+    prima
+    primas
+    primo
+    privada
+    privado
+    probada
+    probado
+    procesada
+    procesado
+    producida
+    producido
+    programada
+    programado
+    progresa
+    progresas
+    progreso
+    prohibida
+    prohibido
+    prolongada
+    prolongado
+    prometida
+    prometido
+    pronunciada
+    pronunciado
+    proporcionada
+    proporcionado
+    prospera
+    prosperas
+    prospero
+    prosperos
+    protegida
+    protegido
+    protestante
+    provocada
+    provocado
+    proyecta
+    proyectas
+    proyecto
+    publica
+    publicada
+    publicado
+    publicas
+    publico
+    pulida
+    pulido
+    pulsa
+    pulsas
+    pulso
+    puntuales
+    quebrada
+    quebrado
+    quedatela
+    quedatelas
+    quedatelo
+    quedatelos
+    quemada
+    quemado
+    querida
+    querido
+    quitada
+    quitado
+    quitarle
+    quitarles
+    quitartela
+    quitartelas
+    quitartelo
+    quitartelos
+    radiante
+    raptada
+    raptado
+    rayada
+    rayado
+    realizada
+    realizado
+    rechaza
+    rechazada
+    rechazado
+    rechazas
+    rechazo
+    reciba
+    recibas
+    recibida
+    recibido
+    recibo
+    reclama
+    reclamas
+    reclamo
+    recogida
+    recogido
+    reconocida
+    reconocido
+    recordada
+    recordado
+    recordarle
+    recordarles
+    recorrida
+    recorrido
+    recuperada
+    recuperado
+    reducida
+    reducido
+    reemplaza
+    reemplazada
+    reemplazado
+    reemplazas
+    reemplazo
+    refinada
+    refinado
+    reforzada
+    reforzado
+    refrescante
+    regala
+    regalas
+    regalo
+    regalos
+    registra
+    registrada
+    registrado
+    registras
+    registro
+    relacionada
+    relacionado
+    relajada
+    relajado
+    relevante
+    rellena
+    rellenas
+    relleno
+    removida
+    removido
+    renovada
+    renovado
+    reparada
+    reparado
+    repetida
+    repetido
+    reportada
+    reportado
+    representada
+    representado
+    representante
+    reprimida
+    reprimido
+    requerida
+    requerido
+    rescatada
+    rescatado
+    reservada
+    reservado
+    residente
+    resistente
+    respeta
+    respetada
+    respetado
+    respetas
+    respeto
+    respira
+    respiras
+    respiro
+    resta
+    restante
+    restas
+    restaurada
+    restaurado
+    restaurante
+    resto
+    restringida
+    restringido
+    reta
+    retas
+    retenida
+    retenido
+    retira
+    retirada
+    retirado
+    retiras
+    retiro
+    reto
+    retorcida
+    retorcido
+    retrasada
+    retrasado
+    reunida
+    reunido
+    revelada
+    revelado
+    reventada
+    reventado
+    revisada
+    revisado
+    reza
+    rezas
+    rezo
+    rizada
+    rizado
+    roba
+    robada
+    robado
+    robas
+    robo
+    rodada
+    rodado
+    rodeada
+    rodeado
+    romanos
+    rota
+    rotas
+    roto
+    rubia
+    rubias
+    rubio
+    rubios
+    sabia
+    sabias
+    sabio
+    sabios
+    saca
+    sacada
+    sacado
+    sacarle
+    sacarles
+    sacas
+    saco
+    sacrificada
+    sacrificado
+    sacudida
+    sacudido
+    salada
+    salado
+    salida
+    salido
+    salta
+    saltas
+    salto
+    saluda
+    saludas
+    saludo
+    salva
+    salvada
+    salvado
+    salvarle
+    salvarles
+    salvas
+    salvo
+    sana
+    sanas
+    sano
+    seca
+    secas
+    seco
+    secuestra
+    secuestrada
+    secuestrado
+    secuestras
+    secuestro
+    seguida
+    seguido
+    seleccionada
+    seleccionado
+    sellada
+    sellado
+    senalada
+    senalado
+    sentada
+    sentado
+    sentida
+    sentido
+    separada
+    separado
+    sepultada
+    sepultado
+    seria
+    serias
+    servida
+    servido
+    servirle
+    servirles
+    sincronizada
+    sincronizado
+    situada
+    situado
+    sola
+    solas
+    solicitada
+    solicitado
+    solo
+    sometida
+    sometido
+    sopla
+    soplas
+    soplo
+    sorprendente
+    sorprendida
+    sorprendido
+    sostenida
+    sostenido
+    subida
+    subido
+    sudada
+    sudado
+    sufrida
+    sufrido
+    sumergida
+    sumergido
+    superada
+    superado
+    suplente
+    suspendida
+    suspendido
+    suspira
+    suspiras
+    suspiro
+    tallada
+    tallado
+    tapada
+    tapado
+    tatuada
+    tatuado
+    teja
+    tejas
+    tejida
+    tejido
+    tejo
+    tema
+    temas
+    temida
+    temido
+    temo
+    tenerle
+    tenerles
+    tenida
+    tenido
+    tensa
+    tensas
+    tenso
+    terca
+    tercas
+    terco
+    termina
+    terminada
+    terminado
+    terminas
+    termino
+    tibia
+    tibias
+    tibio
+    tibios
+    timida
+    timido
+    tirada
+    tirado
+    tocada
+    tocado
+    toma
+    tomada
+    tomado
+    tomala
+    tomalas
+    tomalo
+    tomalos
+    tomas
+    tomo
+    torcida
+    torcido
+    torturada
+    torturado
+    tostada
+    tostado
+    trabaja
+    trabajada
+    trabajado
+    trabajas
+    trabajo
+    traficante
+    traga
+    tragas
+    trago
+    traida
+    traido
+    transferida
+    transferido
+    transformada
+    transformado
+    transmitida
+    transmitido
+    transportada
+    transportado
+    traslada
+    trasladada
+    trasladado
+    trasladas
+    traslado
+    trata
+    tratada
+    tratado
+    tratas
+    trato
+    traza
+    trazas
+    trazo
+    tumba
+    tumbas
+    tumbo
+    ubicada
+    ubicado
+    utilizada
+    utilizado
+    vacaciones
+    vacia
+    vacias
+    vacio
+    valida
+    validas
+    valido
+    valiosos
+    valorada
+    valorado
+    vencida
+    vencido
+    vendida
+    vendido
+    venenosos
+    venida
+    venido
+    verificada
+    verificado
+    vestida
+    vestido
+    vigilada
+    vigilado
+    vinculada
+    vinculado
+    vino
+    violada
+    violado
+    visitante
+    viva
+    vivas
+    vivida
+    vivido
+    vivo
+    vomita
+    vomitas
+    vomito
+    vota
+    votas
+    voto
     """
 
     private static let p12FamRaw = """
