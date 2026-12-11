@@ -186,8 +186,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.78i"
-    private let versionMarker = "MyKeys v0.78i Tildes"
+    private let appVersionShort = "v0.79i"
+    private let versionMarker = "MyKeys v0.79i Acuerdo"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -769,6 +769,8 @@ class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         flushLog()   // v0.2: don't strand buffered log events
         flushStores()   // v0.26: don't strand un-persisted learning
+        flushDiaryNow()   // v0.79i: the diary's throttled write lands too
+        storeQueue.sync {}   // v0.79i: drain queued writes before suspension
     }
 
     override func viewDidLayoutSubviews() {
@@ -1484,8 +1486,14 @@ class KeyboardViewController: UIInputViewController {
         space.haptic = .heavySpace
         space.isSpaceKey = true
         // v0.4: space no longer steals edge points — zero-gap tiling.
-        space.addTarget(self, action: #selector(spaceTapped), for: .touchDown)   // commit on contact, like the letters
+        // v0.79i (Brian's lag report, 2026-12-11): the
+        // haptic target registers FIRST — touchDown
+        // actions fire in registration order, and with
+        // spaceTapped first the pulse waited for the
+        // whole completion pipeline (correction +
+        // persistence), later the longer the session.
         space.addTarget(self, action: #selector(keyTouchedDown(_:)), for: .touchDown)
+        space.addTarget(self, action: #selector(spaceTapped), for: .touchDown)   // commit on contact, like the letters
         // v0.9: long-press space = trackpad (walk the cursor). The
         // corrector's switch moved to the app's Opciones page.
         let spaceLP = UILongPressGestureRecognizer(target: self, action: #selector(spaceLongPressed(_:)))
@@ -1719,6 +1727,14 @@ class KeyboardViewController: UIInputViewController {
     // every 5 s and when the keyboard disappears.
     private var storeDirty = false
     private var lastStoreFlush = Date.distantPast
+    /// v0.79i (Brian's lag report, 2026-12-11): store
+    /// writes leave the touch path. Every persist
+    /// snapshots its value types on the main thread
+    /// (copy-on-write, cheap) and writes on this
+    /// serial queue; the queue's order keeps the
+    /// final state correct, and viewWillDisappear
+    /// drains it synchronously so nothing strands.
+    private let storeQueue = DispatchQueue(label: "mykeys.store", qos: .utility)
     private func markStoreDirty() {
         storeDirty = true
         if Date().timeIntervalSince(lastStoreFlush) > 5 { flushStores() }
@@ -1727,8 +1743,12 @@ class KeyboardViewController: UIInputViewController {
         guard storeDirty else { return }
         storeDirty = false
         lastStoreFlush = Date()
-        wordStore.set(learned, forKey: learnedKey)
-        wordStore.set(bigrams, forKey: bigramKey)
+        let learnedSnap = learned, bigramsSnap = bigrams
+        let store = wordStore, lk = learnedKey, bk = bigramKey
+        storeQueue.async {
+            store.set(learnedSnap, forKey: lk)
+            store.set(bigramsSnap, forKey: bk)
+        }
     }
 
     private func learn(_ w: String) {
@@ -1903,6 +1923,22 @@ class KeyboardViewController: UIInputViewController {
                     }
                     retroFired = true
                 }
+                // v0.79i (LABLOG entry #55): pattern
+                // 12's retro — the disagreeing
+                // adjective re-judged with its next
+                // word typed (A3's noun included).
+                if !retroFired, let retro12 = pattern12Retro(typed: w, punct: punct) {
+                    retroDiary = (typed: retro12.diaryTyped, final: retro12.diaryFinal)
+                    pendingUndo = (original: retro12.original,
+                                   corrected: retro12.corrected)
+                    pendingUndoForms = nil
+                    pendingPairKey = nil
+                    pendingPatternFrame = retro12.frameKey
+                    if retro12.prevIsCandidate {
+                        lastCompletedWord = retro12.diaryFinal
+                    }
+                    retroFired = true
+                }
                 if !retroFired, let ly = lockYieldRetro(typed: w, punct: punct) {
                     diaryRetroLine(typed: ly.diaryTyped, final: ly.diaryFinal,
                                    kind: .fix(.ed))
@@ -1951,12 +1987,13 @@ class KeyboardViewController: UIInputViewController {
                     // the same way.
                     let patternFrame = judged.channel == .pt
                         ? (p8StashedFrameKey ?? p9StashedFrameKey
-                           ?? p11StashedFrameKey
+                           ?? p11StashedFrameKey ?? p12StashedFrameKey
                            ?? (contextFoldedTokens(before: w).last ?? "") + "\u{1}" + fold(w))
                         : nil
                     p8StashedFrameKey = nil
                     p9StashedFrameKey = nil
                     p11StashedFrameKey = nil
+                    p12StashedFrameKey = nil
                     replaceCurrentWord(with: fixed)
                     final = fixed
                     diaryKind = .fix(judged.channel ?? .ed)
@@ -2211,9 +2248,18 @@ class KeyboardViewController: UIInputViewController {
         // mwnte's class: two graze slips in one
         // long word). A fire here is an ED fire;
         // a refusal stands for pair memory.
-        if v.fix == nil, v.refusal == .noCandidate || v.refusal == .margin,
-           let e2 = ed2Fix(for: w, folded: fw, oneBest: v.oneBest, oneFolds: v.oneFolds) {
-            return (e2, .fixed, .ed)
+        if v.fix == nil, v.refusal == .noCandidate || v.refusal == .margin {
+            if let e2 = ed2Fix(for: w, folded: fw, oneBest: v.oneBest, oneFolds: v.oneFolds) {
+                return (e2, .fixed, .ed)
+            }
+            // v0.79i (LABLOG entry #55): ED2x — mixed
+            // two-edit pairs (sub+transp, transp+ins,
+            // sub+ins), moviemnto's class, consulted
+            // on the same candidate-stage refusals
+            // after ED2 declines.
+            if let e2x = ed2xFix(for: w, folded: fw, oneBest: v.oneBest, oneFolds: v.oneFolds) {
+                return (e2x, .fixed, .ed)
+            }
         }
         return (v.fix, v.refusal, v.channel)
     }
@@ -3174,6 +3220,120 @@ class KeyboardViewController: UIInputViewController {
         return fixed
     }
 
+    /// v0.79i (LABLOG entry #55): ED2x — two edits of
+    /// MIXED kinds {sub+transp, transp+ins, sub+ins}
+    /// (both orders; drop pairs priced as poison and
+    /// excluded), len >= 9, the same refusal seat and
+    /// competitor discipline as ED2: the winner beats
+    /// the ED2x runner-up by >= 8 and the best
+    /// one-edit competitor by >= 4. Gerund-shape
+    /// guard: a typed -ando/-iendo/-endo whose stem
+    /// derives a verb (or ends in a vowel) is a verb
+    /// form, never a typo (peloteando, nicagando).
+    /// Price: R374/W2 p.9947; diary guard 0 fires.
+    private func ed2xFix(for w: String, folded fw: String,
+                         oneBest: Double, oneFolds: Set<String>) -> String? {
+        guard fw.count >= 9 else { return nil }
+        for suf in ["ando", "iendo", "endo"] where fw.hasSuffix(suf) && fw.count > suf.count + 2 {
+            let stem = String(fw.dropLast(suf.count))
+            let verbStem = ["ar", "er", "ir"].contains(
+                where: { foldedESSet.contains(stem + $0) || foldedENSet.contains(stem + $0) })
+            if verbStem || stem.hasSuffix("cag")
+                || (stem.last.map { "aeiou".contains($0) } ?? false) {
+                return nil
+            }
+        }
+        var baseChars: [Character] = []
+        for ch in w.lowercased() {
+            baseChars.append(ch == "ñ" ? "ñ" : Character(fold(String(ch))))
+        }
+        // One edit of one kind: (result, kind, cost).
+        func edits1(_ s: [Character]) -> [([Character], String, Double)] {
+            var out: [([Character], String, Double)] = []
+            let sStr = String(s)
+            for i in s.indices {
+                for nb in keyNeighbours[s[i]] ?? [] where nb != s[i] {
+                    var c = s
+                    c[i] = nb
+                    if let cost = editCostOne(sStr, String(c)) {
+                        out.append((c, "sub", cost))
+                    }
+                }
+            }
+            for i in 0..<(s.count - 1) where s[i] != s[i + 1] {
+                var c = s
+                c.swapAt(i, i + 1)
+                out.append((c, "transp", 5.6))
+            }
+            for i in 0...s.count {
+                for c in "abcdefghijklmnñopqrstuvwxyz" {
+                    var t = s
+                    t.insert(c, at: i)
+                    out.append((t, "ins", 7.2))
+                }
+            }
+            return out
+        }
+        let shipKinds: Set<String> = ["sub+transp", "transp+sub",
+                                      "transp+ins", "ins+transp",
+                                      "sub+ins", "ins+sub"]
+        var bestCost: [String: Double] = [:]
+        let personalFolds = Set(personal.map { fold($0) })
+        for (mid, k1, c1) in edits1(baseChars) {
+            for (fin, k2, c2) in edits1(mid) where k2 != k1 && fin != baseChars {
+                guard shipKinds.contains(k1 + "+" + k2) else { continue }
+                let finFold = fold(String(fin))
+                guard foldedESSet.contains(finFold) || foldedENSet.contains(finFold)
+                        || foldedSeeds.contains(finFold)
+                        || personalFolds.contains(finFold)
+                else { continue }
+                let tot = c1 + c2
+                if tot < (bestCost[finFold] ?? .infinity) { bestCost[finFold] = tot }
+            }
+        }
+        let dom = lang == "bi" ? edDominantLang(before: w) : lang
+        var ranked: [(fold: String, surface: String, score: Double)] = []
+        for (cf, cost) in bestCost where !oneFolds.contains(cf) {
+            var score = -1000.0
+            var surfBest = cf
+            var scoreDom: Double? = nil
+            var surfDom: String? = nil
+            if let r = pairRankES[cf] {
+                let sc = 40.0 * (1.0 - Double(r) / Double(WordLists.es.count)) - cost
+                if sc > score { score = sc; surfBest = WordLists.es[r] }
+                if dom == "es" { scoreDom = sc; surfDom = WordLists.es[r] }
+            }
+            if let r = pairRankEN[cf] {
+                let sc = 40.0 * (1.0 - Double(r) / Double(WordLists.en.count)) - cost
+                if sc > score { score = sc; surfBest = WordLists.en[r] }
+                if dom == "en" { scoreDom = sc; surfDom = WordLists.en[r] }
+            }
+            if foldedSeeds.contains(cf) || personalFolds.contains(cf) {
+                let sc = (foldedSeeds.contains(cf) ? 95.0 : 90.0) - cost
+                let surf = seedWords.first(where: { fold($0) == cf })
+                    ?? personal.first(where: { fold($0) == cf }) ?? cf
+                if sc > score { score = sc; surfBest = surf }
+                if scoreDom == nil || sc > scoreDom! { scoreDom = sc; surfDom = surf }
+            }
+            guard score > -1000 else { continue }
+            if let sd = scoreDom, let sf = surfDom {
+                ranked.append((cf, sf, sd))
+            } else {
+                ranked.append((cf, surfBest, score - 6.0))
+            }
+        }
+        ranked.sort { $0.score > $1.score }
+        guard let win = ranked.first else { return nil }
+        let ruScore = ranked.count > 1 ? ranked[1].score : -1000.0
+        guard win.score - ruScore >= 8.0,
+              win.score >= oneBest + 4.0 else { return nil }
+        var fixed = win.surface
+        if let first = w.first, first.isUppercase {
+            fixed = fixed.prefix(1).uppercased() + fixed.dropFirst()
+        }
+        return fixed
+    }
+
     private func autoFix(for w: String) -> String? { autoFixDetailed(for: w).fix }
 
     /// v0.53i: the length of the longest common prefix of
@@ -3685,12 +3845,18 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func savePairCounts() {
-        wordStore.set(pairCounts, forKey: pairCountsKey)
-        wordStore.set(pairSeen, forKey: pairSeenKey)
+        let countsSnap = pairCounts, seenSnap = pairSeen
+        let store = wordStore, ck = pairCountsKey, sk = pairSeenKey
+        storeQueue.async {
+            store.set(countsSnap, forKey: ck)
+            store.set(seenSnap, forKey: sk)
+        }
     }
 
     private func savePairBan() {
-        wordStore.set(pairBan, forKey: pairBanKey)
+        let banSnap = pairBan
+        let store = wordStore, bk = pairBanKey
+        storeQueue.async { store.set(banSnap, forKey: bk) }
     }
 
     private var pairTotalPairs: Int {
@@ -4385,7 +4551,7 @@ class KeyboardViewController: UIInputViewController {
         // verb-tense frames — after pattern 1, whose
         // subjunctive veto and repaired PAST direction
         // speak first.
-        if let r = patternTenseFrames(prev: prev, prevSurf: contextSurfaceTokens(before: w), typed: w) { return r }
+        if let r = patternTenseFrames(prev: prev, prevSurf: contextSurfaceTokens(before: w), typed: w, punct: punct) { return r }
         if let r = patternAgreement(prev: prev, typed: w) { return r }
         if let r = patternComo(typed: w) { return r }
         // v0.76i (LABLOG entry #49): pattern 8's
@@ -4402,6 +4568,11 @@ class KeyboardViewController: UIInputViewController {
         // forward road — ES-03 diacritics decidable
         // at their own completion.
         if let r = pattern11Forward(prev: prev, typed: w, punct: punct) { return r }
+        // v0.79i (LABLOG entry #55): pattern 12's
+        // forward road — adjective agreement decidable
+        // at its own completion when the terminator
+        // makes the next-token guards read END.
+        if let r = pattern12Forward(prev: prev, typed: w, punct: punct) { return r }
         if let r = patternDeterminerTwin(prev: prev, typed: w) { return r }
         // v0.78i (LABLOG entry #54): the cayó clitic
         // frame — twinClass's seat with clitic prevs.
@@ -4503,7 +4674,7 @@ class KeyboardViewController: UIInputViewController {
     /// Runs after pattern 1, whose subjunctive veto
     /// speaks first; My Words and the frame blacklist
     /// gate it in patternContextFix.
-    private func patternTenseFrames(prev: [String], prevSurf: [String], typed w: String) -> String? {
+    private func patternTenseFrames(prev: [String], prevSurf: [String], typed w: String, punct: Character? = nil) -> String? {
         guard w == w.lowercased() else { return nil }
         let fw = fold(w)
         let frameClass = patternContextClass(prev)
@@ -4535,6 +4706,29 @@ class KeyboardViewController: UIInputViewController {
                 || patternAnchorBigram(prev, "ano", "pasado")
                 || patternCliticChain(prev, "si") || lic4 {
                 return row.past
+            }
+        }
+        // Ya-register frames (LABLOG entry #55,
+        // experiments55d's v2 gates): the é-twins
+        // Shape A's anchors miss — "ya instale",
+        // "ayer compre", "que te mostre" — fired by
+        // register evidence: R-ya (ya with only
+        // clitics between), R-past (ayer/anoche/
+        // anteayer/antier/esta mañana), R-clitic-e
+        // (clitic prev), R-chain (an earlier
+        // accented twin in the sentence). Guards:
+        // determiner/de/al/del prev, preposition
+        // prev (the viaje noun class), "no" within
+        // three, clause-initial "!", and the
+        // licensor window — a licensor blocks only
+        // subjunctive-plausible folds
+        // (p6SubjPlausible), so "que te mostre"
+        // fires mostré. Ó-twins stay Shape B's.
+        // Windows read the current sentence
+        // (p8Sentence), as the bench read them.
+        if let past = registerTwinPast(fw), w == fw {
+            if let r = patternRegisterFrames(typed: w, past: past, punct: punct) {
+                return r
             }
         }
         // Shape B — preterite 3sg -ó against present
@@ -4594,6 +4788,97 @@ class KeyboardViewController: UIInputViewController {
                     return past
                 }
             }
+        }
+        return nil
+    }
+
+    /// The ya-register twin table read: pattern6A's
+    /// past surface, else a twinClass é-twin
+    /// (experiments55d's TWINS2 é side).
+    private func registerTwinPast(_ fw: String) -> String? {
+        if let row = BigramData.pattern6A[fw] { return row.past }
+        if let twin = BigramData.twinClass[fw], twin.hasSuffix("é"), fw.hasSuffix("e") {
+            return twin
+        }
+        return nil
+    }
+
+    /// R-chain's evidence read: the token's surface
+    /// IS an accented twin (any kind — experiments55d
+    /// prev_pret reads TWINS2 whole).
+    private func registerChainEvidence(_ tok: P8Token) -> Bool {
+        if let row = BigramData.pattern6A[tok.fold] { return tok.surf == row.past }
+        if let row = BigramData.pattern6B[tok.fold] { return tok.surf == row.past }
+        if let twin = BigramData.twinClass[tok.fold] { return tok.surf == twin }
+        return false
+    }
+
+    /// The ya-register frames (LABLOG entry #55).
+    /// Sentence-local windows, as the bench read
+    /// them; the typed word is the sentence's last
+    /// token.
+    private func patternRegisterFrames(typed w: String, past: String,
+                                       punct: Character?) -> String? {
+        let fw = fold(w)
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.hasSuffix(w) else { return nil }
+        let (tokens, _, _) = p8Sentence(ctx)
+        guard tokens.last?.surf == w else { return nil }
+        let folds = tokens.map { $0.fold }
+        let i = folds.count - 1
+        let prev1 = i >= 1 ? folds[i - 1] : nil
+        // Guards.
+        let detPoss = Set(BigramData.p12DetGN.keys).union(
+            ["mi", "tu", "su", "mis", "tus", "sus", "al", "del", "de"])
+        if let prev1 {
+            if detPoss.contains(prev1) { return nil }
+            if BigramData.p6RegisterPreps.contains(prev1) { return nil }
+        }
+        if folds[max(0, i - 3)..<i].contains("no") { return nil }
+        if i == 0 && punct == "!" { return nil }
+        let licensorNear = folds[max(0, i - 6)..<i].contains(
+            where: { BigramData.p6RegisterLicensors.contains($0) })
+        if licensorNear && BigramData.p6SubjPlausible.contains(fw) {
+            return nil
+        }
+        // R-ya: ya within six, only clitics between.
+        var yaClitic = false
+        for d in 1...6 where i - d >= 0 {
+            if folds[i - d] == "ya" {
+                yaClitic = folds[(i - d + 1)..<i].allSatisfy(
+                    { BigramData.pattern6Clitics.contains($0) })
+                break
+            }
+        }
+        if yaClitic { return past }
+        // R-past: a past marker within eight. The
+        // bench's scan stops at the NEAREST marker:
+        // recién and esta tarde/noche stand in the
+        // window without firing (present readings
+        // real), and they shadow an ayer behind them.
+        var pastNear = false
+        for d in 1...8 where i - d >= 0 {
+            let t = folds[i - d]
+            if ["ayer", "anoche", "anteayer", "antier"].contains(t) {
+                pastNear = true
+                break
+            }
+            if t == "recien" { break }
+            if ["manana", "tarde", "noche"].contains(t), i - d >= 1,
+               ["esta", "esa"].contains(folds[i - d - 1]) {
+                pastNear = t == "manana"
+                break
+            }
+        }
+        if pastNear { return past }
+        // R-clitic-e: a clitic immediately before.
+        if let prev1, BigramData.pattern6Clitics.contains(prev1) {
+            return past
+        }
+        // R-chain: an earlier accented twin stands
+        // in the sentence.
+        if tokens[..<i].contains(where: { registerChainEvidence($0) }) {
+            return past
         }
         return nil
     }
@@ -7873,6 +8158,539 @@ class KeyboardViewController: UIInputViewController {
         return nil
     }
 
+
+    // MARK: - v0.79i: pattern 12 (ES-15 adjective agreement)
+
+    /// Pattern 12 (LABLOG entry #55, experiments55b11's
+    /// ship rule v2): a typed adjective disagreeing in
+    /// gender or number with its frame swaps to the
+    /// agreeing sibling — only where bigram fit
+    /// separates the agreeing form from the typed one
+    /// (frame-only agreement priced too weak, raw
+    /// p.78-.93; fit-gated p.9990). Frames: A1 det+noun
+    /// +adj, A1c det+noun+adj+adj, A2 noun+adj, A3
+    /// adj+noun, A4pron/A4noun/A4impl copula frames,
+    /// A5 article+adj ellipsis. Read-tracking: the
+    /// gate reads the NEXT token (list/vocative/verbish
+    /// guards), so the forward road fires only when
+    /// the terminator makes END real; otherwise the
+    /// N+1 retro decides with the next word typed, and
+    /// the sentence-end sweep re-judges terminated.
+    /// PT channel; frame blacklist via p12FrameKey.
+    private struct P12Judge {
+        var frame: String
+        var agreeForm: String
+        var fitprev: String?
+        var detprev: String?
+        var nounprev: String?
+        var strong: Bool
+        var evTot: Int? = nil
+        var evRatio: Double? = nil
+        var evPron: String? = nil
+        var stem: String
+        var kind: String
+        var fg: String
+        var fn: String
+    }
+
+    private enum P12Verdict { case fire(String), silent, wait }
+
+    private var p12StashedFrameKey: String? = nil
+
+    private func p12FrameKey(fw: String, prev1: String?, frame: String) -> String {
+        "p12\u{1}" + fw + "\u{1}" + (prev1 ?? "") + "\u{1}" + frame
+    }
+
+    private func p12Blocked(fw: String, prev1: String?, frame: String?) -> Bool {
+        if patternBlacklist.contains((prev1 ?? "") + "\u{1}" + fw) { return true }
+        let prefix = "p12\u{1}" + fw + "\u{1}" + (prev1 ?? "") + "\u{1}"
+        if let frame {
+            return patternBlacklist.contains(prefix + frame)
+                || patternBlacklist.contains(prefix + "NEXT")
+        }
+        return patternBlacklist.contains(where: { $0.hasPrefix(prefix) })
+    }
+
+    /// The lab's fam_form: the family's surface fold
+    /// for (gender, number).
+    private func p12FamForm(stem: String, kind: String, g: String, n: String) -> String {
+        if kind == "oa" {
+            switch (g, n) {
+            case ("m", "sg"): return stem + "o"
+            case ("f", "sg"): return stem + "a"
+            case ("m", "pl"): return stem + "os"
+            default: return stem + "as"
+            }
+        }
+        if kind == "e" { return stem + (n == "sg" ? "e" : "es") }
+        if n == "sg" {
+            if stem.hasSuffix("c"), foldedESSet.contains(String(stem.dropLast()) + "z") {
+                return String(stem.dropLast()) + "z"
+            }
+            return stem
+        }
+        return stem + "es"
+    }
+
+    /// The lab's noun_gn: (gender, number, evidence)
+    /// for a fold, -ción/-sión resolved by suffix,
+    /// plurals by singular fallback.
+    private func p12NounGN(_ fw: String) -> (g: String, n: String, tot: Int, ratio: Double)? {
+        if fw.hasSuffix("cion") || fw.hasSuffix("sion") {
+            return ("f", "sg", 999, 9.0)
+        }
+        if fw.hasSuffix("ciones") || fw.hasSuffix("siones") {
+            return ("f", "pl", 999, 9.0)
+        }
+        guard let g = BigramData.p12NounG[fw] else {
+            if fw.hasSuffix("s") {
+                for cand in [String(fw.dropLast()), String(fw.dropLast(2))] {
+                    if let gg = BigramData.p12NounG[cand] {
+                        return (gg.g, "pl", gg.tot, gg.ratio)
+                    }
+                }
+            }
+            return nil
+        }
+        let n = BigramData.p12NounN[fw] ?? (fw.hasSuffix("s") ? "pl" : "sg")
+        return (g.g, n, g.tot, g.ratio)
+    }
+
+    /// The lab's verbish: a finite verb form by
+    /// infinitive derivation (morphVerbFolds + the
+    /// irregular set + stem variants with rank <=
+    /// 60,000).
+    private func p12Verbish(_ w: String) -> Bool {
+        if BigramData.morphVerbFolds.contains(w) || BigramData.p12IrregVerb.contains(w) {
+            return true
+        }
+        var cands: Set<String> = [w]
+        for cut in [1, 2, 3] where w.count > cut + 2 {
+            cands.insert(String(w.dropLast(cut)))
+        }
+        var stems: Set<String> = []
+        for c in cands {
+            stems.insert(c)
+            if let r = c.range(of: "i") {
+                stems.insert(c.replacingCharacters(in: r, with: "e"))
+            }
+            if let r = c.range(of: "ie") {
+                stems.insert(c.replacingCharacters(in: r, with: "e"))
+            }
+            if let r = c.range(of: "ue") {
+                stems.insert(c.replacingCharacters(in: r, with: "o"))
+            }
+            if c.hasSuffix("g") { stems.insert(String(c.dropLast())) }
+        }
+        for s in stems {
+            for suf in ["ar", "er", "ir"] {
+                let inf = s + suf
+                if foldedESSet.contains(inf), (pairRankES[inf] ?? Int.max) <= 60000 {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /// The lab's judge: the frame deciding token i's
+    /// (gender, number), or nil.
+    private func p12Judge(_ i: Int, folds: [String]) -> P12Judge? {
+        let fw = folds[i]
+        guard let fam = BigramData.p12Fam[fw] else { return nil }
+        var frame: String? = nil
+        var fg: String? = nil
+        var fn: String? = nil
+        var fitprev: String? = nil
+        var detprev: String? = nil
+        var nounprev: String? = nil
+        var evTot: Int? = nil
+        var evRatio: Double? = nil
+        var evPron: String? = nil
+        if i >= 2, let dg = BigramData.p12DetGN[folds[i - 2]],
+           BigramData.p12DetGN[folds[i - 1]] == nil,
+           BigramData.p12Fam[folds[i - 1]] == nil,
+           let ng = p12NounGN(folds[i - 1]) {
+            fg = BigramData.p12ElF.contains(folds[i - 1]) ? "f"
+                : (dg.g != "?" ? dg.g : ng.g)
+            frame = "A1"; fn = dg.n
+            fitprev = folds[i - 1]; detprev = folds[i - 2]
+            nounprev = folds[i - 1]
+            evTot = ng.tot; evRatio = ng.ratio
+        }
+        if frame == nil, i >= 3, let dg = BigramData.p12DetGN[folds[i - 3]],
+           BigramData.p12Fam[folds[i - 1]] != nil,
+           BigramData.p12Fam[folds[i - 2]] == nil,
+           !p12Verbish(folds[i - 2]),
+           !(BigramData.p12NounG[folds[i - 1]].map {
+               $0.tot >= 500 && $0.g != "?" && $0.g != dg.g
+           } ?? false),
+           let ng = p12NounGN(folds[i - 2]) {
+            fg = BigramData.p12ElF.contains(folds[i - 2]) ? "f"
+                : (dg.g != "?" ? dg.g : ng.g)
+            frame = "A1c"; fn = dg.n
+            fitprev = folds[i - 1]; detprev = folds[i - 3]
+            nounprev = folds[i - 2]
+            evTot = ng.tot; evRatio = ng.ratio
+        }
+        if frame == nil, i >= 1, BigramData.p12Articles.contains(folds[i - 1]),
+           let dg = BigramData.p12DetGN[folds[i - 1]] {
+            frame = "A5"; fg = dg.g; fn = dg.n
+            fitprev = folds[i - 1]
+        }
+        if frame == nil, i >= 1, let cop = BigramData.p12CopulaPN[folds[i - 1]] {
+            var j = i - 2
+            while j >= 0 && ["muy", "tan", "mas", "menos", "ya", "no"].contains(folds[j]) {
+                j -= 1
+            }
+            if j >= 0, let pr = BigramData.p12PronPGN[folds[j]] {
+                if pr.n == cop.n && cop.pers.contains(pr.pers) {
+                    frame = "A4pron"; fg = pr.g; fn = pr.n
+                    fitprev = folds[i - 1]
+                    evPron = folds[j]
+                }
+            } else if j >= 0, cop.pers.contains(3), cop.pers != [1], cop.pers != [2] {
+                var h = j
+                var ok = p12NounGN(folds[j]) != nil || BigramData.p12Fam[folds[j]] != nil
+                while ok && h - 1 >= 0
+                        && (BigramData.p12Fam[folds[h - 1]] != nil
+                            || p12NounGN(folds[h - 1]) != nil) {
+                    h -= 1
+                    if folds[h] == "que" { ok = false; break }
+                    if BigramData.p12DetGN[folds[h]] != nil { h += 1; break }
+                }
+                j = h
+                if ok, let ng = p12NounGN(folds[j]),
+                   ng.n == cop.n, ng.g != "?",
+                   (pairRankES[folds[j]] ?? Int.max) <= 40000,
+                   !BigramData.p12Function.contains(folds[j]) {
+                    var k = j - 1
+                    while k >= 0 && (BigramData.p12DetGN[folds[k]] != nil
+                                     || BigramData.p12Fam[folds[k]] != nil) {
+                        k -= 1
+                    }
+                    let prevNP = k >= 0 ? folds[k] : "START"
+                    let collectives: Set<String> = ["gente", "persona", "pueblo",
+                        "familia", "equipo", "grupo", "multitud", "pareja",
+                        "victima", "personaje"]
+                    let openers: Set<String> = ["START", "y", "pero", "que",
+                        "cuando", "si", "porque", "entonces", "pues", "como",
+                        "aunque", "mientras", "ya", "no", "tambien", "ahora",
+                        "hoy", "ayer", "luego"]
+                    if !collectives.contains(folds[j]) && openers.contains(prevNP) {
+                        frame = "A4noun"; fg = ng.g; fn = ng.n
+                        evTot = ng.tot; evRatio = ng.ratio
+                        fitprev = folds[i - 1]
+                        nounprev = folds[j]
+                    }
+                }
+            }
+        }
+        if frame == nil, i >= 1, let cop = BigramData.p12CopulaPN[folds[i - 1]] {
+            frame = "A4impl"; fg = "?"; fn = cop.n
+            fitprev = folds[i - 1]
+        }
+        if frame == nil, i >= 1,
+           BigramData.p12DetGN[folds[i - 1]] == nil,
+           BigramData.p12Fam[folds[i - 1]] == nil,
+           !BigramData.p12Function.contains(folds[i - 1]),
+           !["recien", "ya", "no"].contains(folds[i - 1]),
+           !p12Verbish(folds[i - 1]),
+           (pairRankES[folds[i - 1]] ?? Int.max) <= 40000 {
+            var h = i - 1
+            while h - 1 >= 0 && p12NounGN(folds[h - 1]) != nil
+                    && BigramData.p12DetGN[folds[h - 1]] == nil {
+                h -= 1
+            }
+            let timeNouns: Set<String> = ["ano", "anos", "dia", "dias",
+                "hora", "horas", "vez", "veces", "tiempo", "mes",
+                "meses", "semana", "semanas", "minuto", "minutos",
+                "segundo", "segundos"]
+            if let ng = p12NounGN(folds[h]), ng.g != "?",
+               !timeNouns.contains(folds[h]) {
+                frame = "A2"; fg = ng.g; fn = ng.n
+                evTot = ng.tot; evRatio = ng.ratio
+                fitprev = folds[i - 1]
+                nounprev = folds[h]
+            }
+        }
+        if frame == nil, i + 1 < folds.count,
+           BigramData.p12Fam[folds[i + 1]] == nil,
+           (pairRankES[folds[i + 1]] ?? Int.max) <= 40000,
+           let ng = p12NounGN(folds[i + 1]), ng.g != "?" {
+            frame = "A3"; fg = ng.g; fn = ng.n
+            evTot = ng.tot; evRatio = ng.ratio
+            fitprev = folds[i + 1]
+            nounprev = folds[i + 1]
+        }
+        guard let frame, let fg, let fn else { return nil }
+        if fg == "?" && fam.kind == "oa" { return nil }
+        let strong = (evTot ?? 0) >= 50 && (evRatio ?? 0) >= 4
+        let agree = p12FamForm(stem: fam.stem, kind: fam.kind,
+                               g: fg != "?" ? fg : fam.g, n: fn)
+        return P12Judge(frame: frame, agreeForm: agree, fitprev: fitprev,
+                        detprev: detprev, nounprev: nounprev, strong: strong,
+                        evTot: evTot, evRatio: evRatio, evPron: evPron,
+                        stem: fam.stem, kind: fam.kind, fg: fg, fn: fn)
+    }
+
+    /// The lab's gate: guards first (solo adverb,
+    /// comma vocative, list/next-noun, verbish-next),
+    /// then the frame's fit roads.
+    private func p12Gate(_ i: Int, folds: [String], judge j: P12Judge,
+                         variant: String, af: Int, tf: Int, daf: Int,
+                         dtf: Int, naf: Int, ntf: Int,
+                         commaBefore: Set<Int>) -> Bool {
+        let fw = folds[i]
+        let nxt = i + 1 < folds.count ? folds[i + 1] : "END"
+        if j.stem == "sol" && (BigramData.p12Clitics.contains(nxt)
+                               || nxt == "que" || p12Verbish(nxt)) {
+            return false
+        }
+        if commaBefore.contains(i) { return false }
+        if BigramData.p12Fam[nxt] != nil { return false }
+        if ["A1", "A1c", "A2", "A5"].contains(j.frame), i + 1 < folds.count,
+           p12NounGN(nxt) != nil, (pairRankES[nxt] ?? Int.max) <= 20000 {
+            return false
+        }
+        if i + 1 < folds.count, let ng = p12NounGN(folds[i + 1]) {
+            let tg = variant == "gflip" ? (j.fg == "m" ? "f" : "m")
+                : (BigramData.p12Fam[fw]?.g ?? "?")
+            let tn = variant == "gflip" ? j.fn : (j.fn == "sg" ? "pl" : "sg")
+            if ng.g != "?" && ng.g == tg && ng.n == tn { return false }
+        }
+        if p12Verbish(fw) && ["muy", "tan", "demasiado", "mas", "menos"].contains(nxt) {
+            return false
+        }
+        let metaVerbish = BigramData.p12FamMeta[j.stem]?.verbish ?? false
+        if metaVerbish {
+            if ["a", "de", "en", "con", "por", "para", "que",
+                "porque", "cuando", "si"].contains(nxt) { return false }
+            if BigramData.p12DetGN[nxt] != nil { return false }
+            if BigramData.p12Clitics.contains(nxt) { return false }
+            if ["y", "o", "primero", "despues", "luego", "cada"].contains(nxt) {
+                return false
+            }
+            if p12Verbish(nxt) { return false }
+        }
+        let persondom = BigramData.p12FamMeta[j.stem]?.persondom ?? false
+        switch j.frame {
+        case "A1", "A1c":
+            if af >= 5 && tf == 0 { return true }
+            if daf >= 10 && dtf == 0 && daf >= 10 * max(tf, 1) && !persondom {
+                return true
+            }
+            if af >= 3 && daf >= 3 && tf == 0 && dtf <= 2
+                && af + daf >= 7 && !persondom {
+                return true
+            }
+            return false
+        case "A2", "A3", "A5":
+            return af >= 5 && tf == 0
+        case "A4pron":
+            if variant == "gflip" {
+                if ["necesari", "posibl", "important",
+                    "imposibl", "urgent"].contains(j.stem) { return false }
+                guard let ev = j.evPron,
+                      ["el", "ella", "ellos", "ellas"].contains(ev) else { return false }
+                var jj = i - 2
+                while jj >= 0 && ["muy", "tan", "mas", "menos", "ya",
+                                  "no", "bien", "mal"].contains(folds[jj]) {
+                    jj -= 1
+                }
+                if jj >= 1 && BigramData.p12Preps.contains(folds[jj - 1]) {
+                    return false
+                }
+                if nxt == "lo" || nxt == "que" { return false }
+                if j.stem == "sol" {
+                    if !["esta", "estan", "estaba", "estaban",
+                         "estoy", "estas", "estamos"].contains(folds[i - 1]) {
+                        return false
+                    }
+                    if BigramData.p12DetGN[nxt] != nil { return false }
+                }
+                if j.stem == "medi" && BigramData.p12Fam[nxt] != nil { return false }
+                let justNext: Set<String> = BigramData.p12Preps.union(
+                    ["alli", "aqui", "ahi", "aca", "alla", "detras",
+                     "delante", "encima", "debajo"])
+                if j.stem == "just" && justNext.contains(nxt) { return false }
+                let tg2 = BigramData.p12Fam[fw]?.g ?? "?"
+                if (nxt == "de" || nxt == "a"),
+                   let ng = BigramData.p12NounG[fw], ng.g == tg2 {
+                    return false
+                }
+                if j.stem == "baj" && (BigramData.p12DetGN[nxt] != nil
+                                       || p12NounGN(nxt) != nil) {
+                    return false
+                }
+                if jj >= 2 && folds[jj - 1] == "o"
+                    && BigramData.p12PronPGN[folds[jj - 2]] != nil {
+                    return false
+                }
+                if i + 1 < folds.count, let ng = p12NounGN(folds[i + 1]),
+                   ng.g != "?" && ng.g != j.fg {
+                    return false
+                }
+                return true
+            }
+            return af >= 10 && af >= 10 * max(tf, 1)
+        case "A4noun":
+            if variant == "gflip" {
+                let justNext: Set<String> = BigramData.p12Preps.union(
+                    ["alli", "aqui", "ahi", "aca", "alla", "detras",
+                     "delante", "encima", "debajo"])
+                if j.stem == "just" && justNext.contains(nxt) { return false }
+                if commaBefore.contains(i - 1) { return false }
+                var sj = i - 2
+                while sj >= 0 && ["muy", "tan", "mas", "menos",
+                                  "ya", "no"].contains(folds[sj]) {
+                    sj -= 1
+                }
+                if sj >= 1 && folds[sj - 1] == "que" { return false }
+                if ["necesari", "posibl", "important",
+                    "imposibl", "urgent"].contains(j.stem) { return false }
+                let tg3 = j.fg == "m" ? "f" : "m"
+                if let ng = BigramData.p12NounG[fw], ng.g == tg3, ng.tot >= 300 {
+                    return false
+                }
+                if j.strong && naf >= 3 && ntf <= 2 && naf >= 5 * max(ntf, 1) {
+                    return true
+                }
+                return (j.evTot ?? 0) >= 1000 && (j.evRatio ?? 0) >= 20
+            }
+            return af >= 10 && af >= 10 * max(tf, 1)
+        case "A4impl":
+            return variant == "nflip" && af >= 10 && af >= 10 * max(tf, 1)
+        default:
+            return false
+        }
+    }
+
+    /// The lab's evaluate: fit counts for the typed
+    /// and agreeing forms on every road the gate reads.
+    private func p12Evaluate(_ i: Int, folds: [String], judge j: P12Judge)
+        -> (af: Int, tf: Int, daf: Int, dtf: Int, naf: Int, ntf: Int) {
+        let fw = folds[i]
+        let af: Int, tf: Int
+        if j.frame == "A3" {
+            tf = BigramData.agreeFitCount(fw, j.fitprev ?? "")
+            af = BigramData.agreeFitCount(j.agreeForm, j.fitprev ?? "")
+        } else {
+            tf = BigramData.agreeFitCount(j.fitprev ?? "", fw)
+            af = BigramData.agreeFitCount(j.fitprev ?? "", j.agreeForm)
+        }
+        let daf = j.detprev.map { BigramData.agreeFitCount($0, j.agreeForm) } ?? 0
+        let dtf = j.detprev.map { BigramData.agreeFitCount($0, fw) } ?? 0
+        var naf = 0, ntf = 0
+        if let np = j.nounprev {
+            if j.frame == "A3" {
+                ntf = BigramData.agreeFitCount(fw, np)
+                naf = BigramData.agreeFitCount(j.agreeForm, np)
+            } else {
+                ntf = BigramData.agreeFitCount(np, fw)
+                naf = BigramData.agreeFitCount(np, j.agreeForm)
+            }
+        }
+        return (af, tf, daf, dtf, naf, ntf)
+    }
+
+    /// One candidate's verdict. nxt is real when a
+    /// next token exists or the sentence terminated;
+    /// otherwise the verdict waits for the retro.
+    private func p12Decide(_ i: Int, tokens: [P8Token],
+                           commaBefore: Set<Int>,
+                           terminated: Bool) -> P12Verdict {
+        let folds = tokens.map { $0.fold }
+        let fw = folds[i]
+        guard let j = p12Judge(i, folds: folds) else { return .silent }
+        if j.agreeForm == fw { return .silent }
+        guard let fam = BigramData.p12Fam[fw] else { return .silent }
+        let variant = (j.kind == "oa" && fam.n == j.fn) ? "gflip" : "nflip"
+        let typedForm: String
+        if variant == "gflip" {
+            typedForm = p12FamForm(stem: j.stem, kind: j.kind,
+                                   g: j.fg == "m" ? "f" : "m", n: j.fn)
+        } else {
+            typedForm = p12FamForm(stem: j.stem, kind: j.kind,
+                                   g: j.fg != "?" ? j.fg : fam.g,
+                                   n: j.fn == "sg" ? "pl" : "sg")
+        }
+        if fw != typedForm { return .silent }
+        if i + 1 >= folds.count && !terminated { return .wait }
+        let ev = p12Evaluate(i, folds: folds, judge: j)
+        guard p12Gate(i, folds: folds, judge: j, variant: variant,
+                      af: ev.af, tf: ev.tf, daf: ev.daf, dtf: ev.dtf,
+                      naf: ev.naf, ntf: ev.ntf,
+                      commaBefore: commaBefore) else { return .silent }
+        let prev1 = i > 0 ? folds[i - 1] : nil
+        if p12Blocked(fw: fw, prev1: prev1, frame: j.frame) { return .silent }
+        let surface = pairRankES[j.agreeForm].map { WordLists.es[$0] } ?? j.agreeForm
+        return .fire(patternCapitalise(surface, like: tokens[i].surf))
+    }
+
+    /// Pattern 12's forward road: decidable only when
+    /// the terminator makes the next-token guards read
+    /// END for real; the rest defers to the retro.
+    private func pattern12Forward(prev: [String], typed w: String,
+                                  punct: Character?) -> String? {
+        p12StashedFrameKey = nil
+        let fw = fold(w)
+        guard BigramData.p12Fam[fw] != nil else { return nil }
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.hasSuffix(w) else { return nil }
+        let info = p11Info(ctx)
+        guard let last = info.tokens.last, last.surf == w else { return nil }
+        let terminated = punct == "." || punct == "?" || punct == "!"
+        let verdict = p12Decide(info.tokens.count - 1, tokens: info.tokens,
+                                commaBefore: info.commaBefore,
+                                terminated: terminated)
+        guard case .fire(let surface) = verdict else { return nil }
+        if let j = p12Judge(info.tokens.count - 1,
+                            folds: info.tokens.map { $0.fold }) {
+            p12StashedFrameKey = p12FrameKey(fw: fw, prev1: prev.last,
+                                             frame: j.frame)
+        }
+        return surface
+    }
+
+    /// Pattern 12's retro: the sentence's first
+    /// disagreeing adjective re-judged with the next
+    /// word typed (A3's noun included).
+    private func pattern12Retro(typed w: String, punct: Character?)
+        -> (original: String, corrected: String, frameKey: String,
+            diaryTyped: String, diaryFinal: String,
+            prevIsCandidate: Bool)? {
+        guard let ctx = textDocumentProxy.documentContextBeforeInput,
+              ctx.hasSuffix(w) else { return nil }
+        let info = p11Info(ctx)
+        guard info.tokens.count >= 2,
+              info.tokens.last?.surf == w else { return nil }
+        for i in 0..<(info.tokens.count - 1) {
+            let verdict = p12Decide(i, tokens: info.tokens,
+                                    commaBefore: info.commaBefore,
+                                    terminated: false)
+            guard case .fire(let surface) = verdict else { continue }
+            let tok = info.tokens[i]
+            let chars = Array(ctx)
+            let suffix = String(chars[tok.end...])
+            for _ in 0..<(chars.count - tok.start) {
+                textDocumentProxy.deleteBackward()
+            }
+            textDocumentProxy.insertText(surface + suffix)
+            localWord = w
+            let j = p12Judge(i, folds: info.tokens.map { $0.fold })
+            return (original: tok.surf + suffix,
+                    corrected: surface + suffix,
+                    frameKey: p12FrameKey(
+                        fw: tok.fold,
+                        prev1: i > 0 ? info.tokens[i - 1].fold : nil,
+                        frame: j?.frame ?? "NEXT"),
+                    diaryTyped: tok.surf, diaryFinal: surface,
+                    prevIsCandidate: i == info.tokens.count - 2)
+        }
+        return nil
+    }
+
     /// v0.77i (LABLOG entry #53): the sentence-
     /// end sweep — the double-space ". " path
     /// and the return key end a sentence
@@ -7929,6 +8747,12 @@ class KeyboardViewController: UIInputViewController {
             noteFire(preCount: pre.count, originalCount: r11.original.count)
         }
         pre = textDocumentProxy.documentContextBeforeInput ?? ""
+        if let r12 = pattern12Retro(typed: w, punct: ".") {
+            diaryRetroLine(typed: r12.diaryTyped, final: r12.diaryFinal)
+            frames.append(r12.frameKey)
+            noteFire(preCount: pre.count, originalCount: r12.original.count)
+        }
+        pre = textDocumentProxy.documentContextBeforeInput ?? ""
         if let ly = lockYieldRetro(typed: w, punct: ".") {
             diaryRetroLine(typed: ly.diaryTyped, final: ly.diaryFinal, kind: .fix(.ed))
             forms.append(ly.fold)
@@ -7964,6 +8788,11 @@ class KeyboardViewController: UIInputViewController {
                                                   typed: w, punct: ".") {
                 diaryRetroLine(typed: w, final: fixed)
                 if let fk = p11StashedFrameKey { frames.append(fk); p11StashedFrameKey = nil }
+                lastWordSwap(fixed, typedSurf: w)
+            } else if let fixed = pattern12Forward(prev: contextFoldedTokens(before: w),
+                                                  typed: w, punct: ".") {
+                diaryRetroLine(typed: w, final: fixed)
+                if let fk = p12StashedFrameKey { frames.append(fk); p12StashedFrameKey = nil }
                 lastWordSwap(fixed, typedSurf: w)
             } else if let surface = BigramData.tfEarly[fold(w)],
                       !noCorrect.contains(fold(w)),
@@ -10532,11 +11361,14 @@ class KeyboardViewController: UIInputViewController {
         if tapsDirty >= 40 { flushLog() }
     }
 
-    /// Persist the recording (bk_taps_v1).
+    /// Persist the recording (bk_taps_v1) — snapshot
+    /// on main, write on the store queue (v0.79i).
     private func flushLog() {
         guard tapsDirty > 0 else { return }
-        wordStore.set(tapsLines, forKey: tapsKey)
         tapsDirty = 0
+        let linesSnap = tapsLines
+        let store = wordStore, tk = tapsKey
+        storeQueue.async { store.set(linesSnap, forKey: tk) }
     }
 
     // MARK: Log panel (long-press 123)
@@ -11081,11 +11913,29 @@ class KeyboardViewController: UIInputViewController {
     }
 
     /// FIFO rotation (cap 2,000 lines) + persistence of
-    /// BOTH stores, on every diary write (spec §2.2).
+    /// BOTH stores (spec §2.2). v0.79i: the write
+    /// leaves the touch path — rotation stays on main,
+    /// the snapshot writes on the store queue, at most
+    /// every 2 s while typing; flushDiaryNow forces
+    /// it (viewWillDisappear, 📋 Data copy).
+    private var diaryDirty = false
+    private var lastDiaryFlush = Date.distantPast
     private func diaryPersist() {
         while diaryLines.count > 2000 { diaryLines.removeFirst() }
-        wordStore.set(diaryLines, forKey: diaryKey)
-        wordStore.set(diaryAgg, forKey: diaryAggKey)
+        diaryDirty = true
+        if Date().timeIntervalSince(lastDiaryFlush) > 2 { flushDiaryNow() }
+    }
+
+    private func flushDiaryNow() {
+        guard diaryDirty else { return }
+        diaryDirty = false
+        lastDiaryFlush = Date()
+        let linesSnap = diaryLines, aggSnap = diaryAgg
+        let store = wordStore, dk = diaryKey, ak = diaryAggKey
+        storeQueue.async {
+            store.set(linesSnap, forKey: dk)
+            store.set(aggSnap, forKey: ak)
+        }
     }
 
     private func diaryBump(_ key: String) {
@@ -11177,6 +12027,7 @@ class KeyboardViewController: UIInputViewController {
     /// stay parseable and session-aligned).
     @objc private func dataCopyTapped() {
         flushLog()
+        flushDiaryNow()   // v0.79i: stores current before the copy
         var groups: [(id: Int?, header: String?, lines: [String])] = []
         for line in diaryLines {
             if let id = diaryHeaderID(line) {
@@ -11285,12 +12136,20 @@ class KeyboardViewController: UIInputViewController {
         diaryAgg = [:]
         diarySessionID = 0
         diaryLastAt = nil
-        wordStore.set(diaryLines, forKey: diaryKey)
-        wordStore.set(diaryAgg, forKey: diaryAggKey)
+        diaryDirty = false
         tapsLines = []
         logCount = 0
         tapsDirty = 0
-        wordStore.set(tapsLines, forKey: tapsKey)
+        // v0.79i: the clear writes through the store
+        // queue, serially after any queued snapshot,
+        // so no stale write can resurrect the data.
+        let store = wordStore
+        let dk = diaryKey, ak = diaryAggKey, tk = tapsKey
+        storeQueue.async {
+            store.set([String](), forKey: dk)
+            store.set([String: [String: Int]](), forKey: ak)
+            store.set([String](), forKey: tk)
+        }
         flashBar("🗑 Data cleared", "")
     }
 
