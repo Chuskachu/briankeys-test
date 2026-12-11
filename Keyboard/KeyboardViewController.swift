@@ -186,8 +186,8 @@ class KeyboardViewController: UIInputViewController {
     /// version — the log panel's flash, the My Words copy
     /// header and the diary headers all read these two
     /// constants; the port ritual sets them per build.
-    private let appVersionShort = "v0.80i"
-    private let versionMarker = "MyKeys v0.81i Altos"
+    private let appVersionShort = "v0.82i"
+    private let versionMarker = "MyKeys v0.82i Colon"
     private var wordsPage = 0
     /// v0.6 (Brian): next-word prediction from HIS phrases — counts of
     /// (previous word → next word), learned when a word is completed.
@@ -2262,7 +2262,7 @@ class KeyboardViewController: UIInputViewController {
         // below would call it valid and never fix it. The tilde
         // check runs FIRST (the never-correct list still wins:
         // undoing a tilde swap blacklists the word for good).
-        if !noCorrect.contains(fw), let t = tildeFix(for: w, folded: fw) { return (t, .fixed, .tf) }
+        if !noCorrect.contains(fw), let t = tildeFix(for: w, folded: fw, prev: contextFoldedTokens(before: w)) { return (t, .fixed, .tf) }
         // v0.50i (Corrector Lab Phase 4, LABLOG entry
         // #16): the scrambled-twin stage — exactly where
         // the lab puts it, after tildeFix and before the
@@ -4216,6 +4216,17 @@ class KeyboardViewController: UIInputViewController {
         if seedWords.contains(w.lowercased()) { return .silent }
         // G1: never strip a diacritic he typed.
         guard w.lowercased() == fw else { return .silent }
+        // v0.82i (LABLOG entry #58, item 1): the
+        // len-3 plain-dominant folds (fio, uni)
+        // reach their twin through this seat,
+        // not tildeFix — the same determiner
+        // stand-down applies (named deviation:
+        // the spec named tildeFix; the census
+        // rule covers every TF seat).
+        if BigramData.twinPlainDominant.contains(fw),
+           w == w.lowercased(),
+           let last = prevFolds.last,
+           BigramData.twinDeterminers.contains(last) { return .silent }
         // G2v3: the paradigm oracle (v4c).
         guard !BigramData.paradigmValid.contains(w.lowercased()) else { return .silent }
         // Capital gate: lowercase, or a capital at
@@ -4309,8 +4320,22 @@ class KeyboardViewController: UIInputViewController {
         return nil
     }
 
-    private func tildeFix(for w: String, folded fw: String) -> String? {
+    private func tildeFix(for w: String, folded fw: String,
+                          prev: [String] = []) -> String? {
         if personal.contains(where: { fold($0) == fw }) { return nil }
+        // v0.82i (LABLOG entry #58, item 1): the
+        // plain-dominant folds stand down after a
+        // determiner here too — the ES list
+        // carries only colón, so the unique-
+        // sibling rule would fire the same wrong
+        // twin one seat later. Lowercase typed
+        // only: capitalised "Colon" still fires
+        // Colón. The tap-word seat passes no
+        // prev, so the bar keeps offering.
+        if BigramData.twinPlainDominant.contains(fw),
+           w == w.lowercased(),
+           let last = prev.last,
+           BigramData.twinDeterminers.contains(last) { return nil }
         let typed = w.lowercased()
         if seedWords.contains(typed) { return nil }
         // The tilde patch itself lives in tildePatch (it runs
@@ -5130,6 +5155,13 @@ class KeyboardViewController: UIInputViewController {
         let fw = fold(w)
         if personal.contains(where: { fold($0) == fw }) { return nil }
         guard w == w.lowercased(), fw == w else { return nil }
+        // v0.82i (LABLOG entry #58, item 1): the
+        // plain-dominant folds (el colon, el
+        // cerro...) — after a determiner the
+        // plain reading wins the census, so the
+        // determiner road stands down and the
+        // bar chip offers the accented twin.
+        if BigramData.twinPlainDominant.contains(fw) { return nil }
         guard let twin = BigramData.twinClass[fw] else { return nil }
         guard let last = prev.last, BigramData.twinDeterminers.contains(last) else { return nil }
         return twin
@@ -5387,8 +5419,18 @@ class KeyboardViewController: UIInputViewController {
         case "id":
             return BigramData.pattern7Think.contains(p1)
                 || ["and", "but", "so"].contains(p1)
-        case "cant", "wont":
+        case "cant":
             return BigramData.pattern7Subj.contains(p1) || si
+        case "wont":
+            // v0.82i (LABLOG entry #58, item 3):
+            // the forward road — wont fires at
+            // its own completion unless blocked
+            // (pattern7Blocked still covers the
+            // copula/determiner frames where the
+            // plain noun reading lives: "as is
+            // his wont" stays). Priced +1,469
+            // rights at no audited cost.
+            return true
         case "lets":
             return si || ["so", "now", "ok", "okay", "please", "just",
                           "well", "come", "and", "but"].contains(p1)

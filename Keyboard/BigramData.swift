@@ -123303,7 +123303,6 @@ doté dote
 duché duche
 dudé dude
 duré dure
-dé de
 eché eche
 eclipsé eclipse
 edgé edge
@@ -123385,7 +123384,6 @@ estrené estrene
 estresé estrese
 estropeé estropee
 estudié estudie
-esté este
 evacué evacue
 evalúé evalúe
 evaporé evapore
@@ -123431,7 +123429,6 @@ fríé fríe
 fumé fume
 funcioné funcione
 fundé funde
-fué fue
 galopé galope
 gané gane
 gasté gaste
@@ -123646,7 +123643,6 @@ planteé plantee
 planté plante
 podé pode
 polé pole
-porqué porque
 porté porte
 postulé postule
 posé pose
@@ -123684,7 +123680,6 @@ quedé quede
 quejé queje
 quemé queme
 quité quite
-qué que
 rajé raje
 rapé rape
 raspé raspe
@@ -123820,7 +123815,6 @@ sumé sume
 supervisé supervise
 superé supere
 susurré susurre
-sé se
 taché tache
 tallé talle
 talé tale
@@ -123860,7 +123854,6 @@ triunfé triunfe
 troté trote
 trámité trámite
 tumbé tumbe
-té te
 vacilé vacile
 vacíé vacíe
 valoré valore
@@ -123882,7 +123875,6 @@ volé vole
 vomité vomite
 voté vote
 zarpé zarpe
-ésté éste
 índicé índice
 """
 
@@ -123933,6 +123925,26 @@ zarpé zarpe
     /// 6 possessives — folded, like the context tokens
     /// they are compared against.
     static let twinDeterminers: Set<String> = foldedSet(twinDetRaw)
+
+    /// v0.82i (LABLOG entry #58, item 1): the 16
+    /// plain-dominant determiner twins — folds
+    /// whose PLAIN form is the determiner-frame
+    /// winner (el colon = the organ, el cerro,
+    /// el domino...), priced on the OPUS census
+    /// of all 530 twinClass folds (detPlain>=3
+    /// and detAcc<detPlain). patternDeterminerTwin
+    /// skips these folds and tildeFix skips them
+    /// after a determiner: the plain reading is
+    /// alive there, so the corrector offers the
+    /// accented twin on the bar instead of
+    /// deciding. Capitalised "Colon" still fires
+    /// Colón (proper-noun frame).
+    static let twinPlainDominant: Set<String> = [
+        "africa", "capo", "cerro", "colon", "comic",
+        "comics", "domino", "elite", "fio", "mudo",
+        "popo", "quito", "revise", "sandwiches",
+        "super", "uni",
+    ]
 
     private static let twinClassRaw = """
 aca acá
